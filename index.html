@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>酶筛选 · 0.2.1 交互演示</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="vendor/structure-viewer.css">
+  <link rel="stylesheet" href="studio.css">
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <div class="brand"><button type="button" class="home-icon" data-action="home" aria-label="返回工作台"><img src="mark.svg" alt=""></button><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span><h1>酶筛选</h1><span class="tag" title="任务保存在本机，使用归档评分和模拟实验反馈">演示 · 0.2.1</span></div>
+      <div class="skin" role="group" aria-label="界面版本"><button type="button" data-action="skin" data-id="classic">经典版</button><button type="button" data-action="skin" data-id="studio">新版</button></div>
+      <div class="top-actions">
+        <select id="runs" aria-label="选择任务"><option value="">新建任务</option></select>
+        <button type="button" class="ghost" data-action="home" id="goHome">工作台</button>
+        <button type="button" id="reload" class="ghost" title="刷新当前任务">刷新</button>
+        <button type="button" class="ghost" data-action="download-setup">下载工具</button>
+        <button type="button" class="ghost" data-action="trash-open">回收站</button>
+      </div>
+    </div>
+  </header>
+  <div class="shell">
+    <aside class="rail" aria-label="任务流程">
+      <button id="flowToggle" class="ghost" type="button" aria-controls="steps runContext" aria-expanded="false">任务流程</button>
+      <div id="runContext" class="run-context"></div>
+      <nav id="steps" aria-label="筛选流程"></nav>
+    </aside>
+    <div class="splitter shell-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="任务导航宽度" aria-controls="steps" data-split="rail" title="拖动调整导航宽度，双击恢复默认"></div>
+    <div class="workspace">
+      <div id="banner" role="status" aria-live="polite" hidden></div>
+      <main id="content" tabindex="-1"><p class="muted">正在加载任务…</p></main>
+    </div>
+  </div>
+  <dialog id="downloadSetup" aria-labelledby="downloadSetupTitle"><header class="dialog-head"><h3 id="downloadSetupTitle">文献下载工具配置</h3><button type="button" class="ghost" data-action="download-setup-close">关闭</button></header><div id="downloadSetupBody" class="stack"></div></dialog>
+  <dialog id="taskTrash" aria-labelledby="trashTitle"><header class="dialog-head"><h3 id="trashTitle">任务回收站</h3><button type="button" class="ghost" data-action="trash-close">关闭</button></header><div id="trashItems" class="stack"></div></dialog>
+  <section id="paperDock" class="paper-dock" hidden aria-label="本地全文阅读区">
+    <header class="dialog-head"><strong id="paperTitle">文献全文</strong><div class="row">
+      <a id="paperExternal" class="button ghost" target="_blank" rel="noopener">新标签页</a>
+      <button type="button" class="ghost" data-action="paper-full">全屏 / 还原</button>
+      <button type="button" class="ghost" data-action="paper-close">关闭全文</button>
+    </div></header><div id="paperFrames"></div>
+  </section>
+  <dialog id="chemicalPreview" aria-label="化合物二维结构"><header class="dialog-head"><strong id="chemicalTitle"></strong><button type="button" class="ghost" data-action="compound-close">关闭</button></header><img id="chemicalImage" alt="化合物二维结构"></dialog>
+  <dialog id="viewer" aria-labelledby="readerTitle">
+    <div class="splitter reader-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="文献阅读区宽度" aria-controls="pdf readerText" data-split="reader" title="拖动调整文献宽度，双击恢复默认"></div>
+    <header class="dialog-head"><strong id="readerTitle">文献全文</strong><div class="row">
+      <a id="pdfLink" class="button ghost" target="_blank" rel="noopener">新标签页打开</a>
+      <button type="button" id="closePdf" class="ghost">关闭</button>
+    </div></header>
+    <iframe id="pdf" title="保存的文献全文"></iframe>
+    <div id="readerText" class="reader-text" hidden></div>
+  </dialog>
+  <script src="vendor/3Dmol-min.js" defer></script>
+  <script src="viewer.js" defer></script>
+  <script src="vendor/jszip.min.js" defer></script>
+  <script src="demo.js" defer></script>
+  <script src="experiment.js" defer></script>
+  <script src="studio.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>

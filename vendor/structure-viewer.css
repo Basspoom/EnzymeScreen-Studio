@@ -1,0 +1,100 @@
+.enzyme-structure {
+  overflow: hidden;
+  min-width: 0;
+  border: 1px solid var(--line, #d7e2eb);
+  border-radius: 11px;
+  background: #fcfdff;
+}
+
+.ev-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 11px;
+  border-bottom: 1px solid #dfe8ee;
+}
+
+.ev-tools label, .ev-chip label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size:var(--text-small, .875rem);
+  font-weight: 500;
+}
+
+.ev-tools button, .ev-tools select, .ev-chip button {
+  padding: 4px 8px;
+  font-size:var(--text-small, .875rem);
+}
+
+.ev-tools input[type=range] { width: 74px; padding: 0; border: 0; }
+.ev-tools output { min-width: 31px; }
+.ev-options, .ev-label-tools { background: #f4f8fb; }
+
+.ev-viewport {
+  position: relative;
+  overflow: hidden;
+  height: clamp(375px, 56vh, 540px);
+  touch-action: none;
+}
+
+.ev-model, .ev-leaders, .ev-labels { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ev-viewport .ev-model canvas { width: 100%; height: 100%; border-radius: 0; background: transparent; }
+.enzyme-structure[data-viewer-mode=protein] .ev-viewport { height: clamp(300px, 43vh, 410px); }
+.enzyme-structure[data-viewer-mode=molecule] .ev-viewport { height: clamp(240px, 33vh, 320px); }
+.enzyme-structure[data-viewer-mode=molecule] .ev-tools { background: #f4f8fb; }
+.ev-leaders, .ev-labels { pointer-events: none; }
+.ev-leaders { z-index: 2; }
+.ev-labels { z-index: 3; }
+
+.ev-status {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  top: 12px;
+  left: 12px;
+  max-width: calc(100% - 24px);
+  overflow-wrap: anywhere;
+  font-size:var(--text-small, .875rem);
+  color: #486478;
+  background: #fcfdffdb;
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.ev-status.error { color: var(--warn, #914422); }
+
+.ev-label {
+  position: absolute;
+  max-width: calc(100% - 12px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  white-space: nowrap;
+  cursor: move;
+  padding: 1px 6px;
+  border: 1px solid #cedbe5;
+  border-radius: 4px;
+  background: #fffffff0;
+  line-height: 1.25;
+  font-weight: 500;
+  box-shadow: 0 1px 3px #2b4b6022;
+}
+
+.ev-label.ev-pinned { border-style: dashed; }
+.ev-keys, .ev-note { margin: 0; padding: 7px 11px; border-top: 1px solid #e2eaf1; }
+.ev-legend { display: flex; flex-wrap: wrap; gap: 6px; padding: 7px 11px; border-top: 1px solid #e2eaf1; }
+.ev-legend:empty { display: none; }
+.ev-chip { display: inline-flex; flex-wrap: wrap; max-width: 100%; border: 1px solid #dce5ec; border-radius: 6px; }
+.ev-chip label { padding: 0 7px 0 2px; }
+.ev-chip button { overflow-wrap: anywhere; text-align: left; border: 0; color: var(--rule-color); background: transparent; }
+.ev-chip button::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: currentColor; }
+.ev-tools button[aria-pressed=true], .ev-chip button[aria-pressed=true] { background: #e8f1f7; }
+
+@media (max-width: 740px) {
+  .ev-viewport { height: 360px; }
+  .ev-tools, .ev-legend { padding-inline: 7px; }
+}
