@@ -1,19 +1,19 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="studio">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>酶筛选 · 0.2.1 交互演示</title>
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="app.css?v=3">
   <link rel="stylesheet" href="vendor/structure-viewer.css">
-  <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="studio.css?v=3">
 </head>
 <body>
+  <input type="file" id="paperFiles" hidden multiple accept=".zip,.pdf">
   <header class="top">
     <div class="top-inner">
-      <div class="brand"><button type="button" class="home-icon" data-action="home" aria-label="返回工作台"><img src="mark.svg" alt=""></button><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span><h1>酶筛选</h1><span class="tag" title="任务保存在本机，使用归档评分和模拟实验反馈">演示 · 0.2.1</span></div>
-      <div class="skin" role="group" aria-label="界面版本"><button type="button" data-action="skin" data-id="classic">经典版</button><button type="button" data-action="skin" data-id="studio">新版</button></div>
+      <div class="brand"><button type="button" class="home-icon" data-action="home" aria-label="返回工作台"><img src="mark.svg" alt=""></button><h1>酶筛选</h1><span class="tag" title="任务保存在本机，使用归档评分和模拟实验反馈">演示 · 0.2.1</span></div>
       <div class="top-actions">
         <select id="runs" aria-label="选择任务"><option value="">新建任务</option></select>
         <button type="button" class="ghost" data-action="home" id="goHome">工作台</button>
@@ -39,6 +39,7 @@
   <dialog id="taskTrash" aria-labelledby="trashTitle"><header class="dialog-head"><h3 id="trashTitle">任务回收站</h3><button type="button" class="ghost" data-action="trash-close">关闭</button></header><div id="trashItems" class="stack"></div></dialog>
   <section id="paperDock" class="paper-dock" hidden aria-label="本地全文阅读区">
     <header class="dialog-head"><strong id="paperTitle">文献全文</strong><div class="row">
+      <a id="paperSave" class="button ghost" download>下载 PDF</a>
       <a id="paperExternal" class="button ghost" target="_blank" rel="noopener">新标签页</a>
       <button type="button" class="ghost" data-action="paper-full">全屏 / 还原</button>
       <button type="button" class="ghost" data-action="paper-close">关闭全文</button>
@@ -57,9 +58,9 @@
   <script src="vendor/3Dmol-min.js" defer></script>
   <script src="viewer.js" defer></script>
   <script src="vendor/jszip.min.js" defer></script>
-  <script src="demo.js" defer></script>
-  <script src="experiment.js" defer></script>
-  <script src="studio.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="demo.js?v=3" defer></script>
+  <script src="experiment.js?v=3" defer></script>
+  <script src="studio.js?v=3" defer></script>
+  <script src="app.js?v=3" defer></script>
 </body>
 </html>

@@ -88,17 +88,6 @@ label.check { display: flex; gap: 7px; align-items: center; }
 .rule-toolbar .actions { flex-wrap: wrap; }
 .structure-selection { flex-wrap: wrap; }
 .structure-selection [aria-pressed=true], .ev-tools [data-drag-zoom][aria-pressed=true] { background: #dcefe9; color: #075f57; }
-.logo { width: 34px; height: 34px; position: relative; background: var(--accent-strong); border-radius: 9px; flex: none; }
-.logo::before, .logo::after {
-  content: ""; position: absolute; width: 17px; height: 1.5px; background: #a1dfca; left: 8px; top: 16px; transform: rotate(-39deg);
-}
-.logo::after { transform: rotate(39deg); }
-.logo i { width: 5px; height: 5px; border-radius: 50%; position: absolute; background: #d0ffe9; z-index: 1; }
-.logo i:nth-child(1) { left: 8px; top: 9px; }
-.logo i:nth-child(2) { right: 8px; top: 9px; }
-.logo i:nth-child(3) { left: 8px; bottom: 9px; }
-.logo i:nth-child(4) { right: 8px; bottom: 9px; }
-
 .shell {
   display: grid; grid-template-columns: var(--rail-width,166px) 16px minmax(0, 1fr);
   margin: auto; padding: 18px clamp(9px, 1.4vw, 24px) 36px;
@@ -295,7 +284,6 @@ dialog iframe { width: 100%; height: 100%; border: 0; }
 }
 @media (max-width: 610px) {
   .top-inner { min-height: 53px; }
-  .logo { display: none; }
   .shell { padding-inline: 9px; }
   .two, .three, .four, .split { grid-template-columns: minmax(0, 1fr); }
   .kv { grid-template-columns: minmax(0, auto) minmax(0, 1fr); }

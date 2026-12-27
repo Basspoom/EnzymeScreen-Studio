@@ -21,7 +21,8 @@ const Demo = (() => {
     return response.text();
   }
 
-  function load(k){
+  async function load(k){
+    await PaperLibrary.ready;
     if(!Object.hasOwn(cases,k))throw Error('无效的演示数据集。');
     if(!inflight.has(k))inflight.set(k,Promise.all(['task.json','ranking.json','candidates.fasta'].map(n=>asset(k+'/'+n)))
       .then(([task,ranked,fasta])=>{
@@ -111,7 +112,6 @@ const Demo = (() => {
     Object.assign(result.brief,s.labels);
     return result;
   }
-  const localPDF=location.hostname==='127.0.0.1'&&location.port==='23615';
   function literature(s,t) {
     const catalog=info(s).papers;
     const age=t-s.collect, elapsed=t-s.download;
@@ -123,7 +123,7 @@ const Demo = (() => {
     const collection_papers=catalog.slice(0,n).map((p,i)=>{
       const index=s.choice?.indexOf(p.id);
       return {...p,provisional:!finished&&i===n-1,download_selected:index!==-1,
-        ...(index>=0&&index<done?{asset:p.pdf+'.pdf',local_url:localPDF?'papers/'+p.pdf+'.pdf':'',digest:!localPDF,reading:{status:'read'}}:{})};
+        ...(index>=0&&index<done?PaperLibrary.source(p):{})};
     });
     const papers=collection_papers.filter(p=>p.asset&&(!s.included||s.included.includes(p.id)));
     return {collection_papers,papers,collection:{batch:'1',phase,
@@ -238,16 +238,22 @@ const Demo = (() => {
     return rows;
   }
   function scores(s,a,p){
-    const rows=rank(s,p.scores.complete),histogram=Array(20).fill(0);
-    rows.forEach(r=>histogram[Math.min(19,Math.floor(r.score*20))]++);
+    const rows=rank(s,p.scores.complete);
+    // Branch percentiles are useful for ordering, but hide the empirical distribution.
+    const values=rows.map(x=>x.native).sort((a,b)=>a-b);
+    const histogram=Array(50).fill(0);
+    for(const value of values)histogram[Math.max(0,Math.min(histogram.length-1,Math.floor(value*histogram.length)))]++;
+    const mid=values.length>>1;
+    const median=values.length?(values[mid]+values[(values.length-1)>>1])/2:null;
     const filtered=rows.filter(x=>matches(x.id+x.title,a.query));
     if(a.sort==='score_asc')filtered.reverse();
+    if(a.sort==='native')filtered.sort((x,y)=>y.native-x.native);
     if(a.sort==='title')filtered.sort((x,y)=>x.title.localeCompare(y.title));
     if(a.sort==='coverage')filtered.sort((x,y)=>y.coverage-x.coverage);
     const done=p.scores.complete===s.input.length;
     const present=new Set(rows.map(x=>x.id));
     return {rows:filtered.slice(a.offset,a.offset+a.limit),offset:a.offset,filtered_total:filtered.length,
-      done,total:rows.length,groups:s.rules||sampleRules(s),histogram,low_confidence:rows.filter(x=>x.assignment.low_confidence).length,
+      done,total:rows.length,groups:s.rules||sampleRules(s),histogram,median,low_confidence:rows.filter(x=>x.assignment.low_confidence).length,
       failures:done?s.input.filter(x=>!present.has(x.id)).map(x=>({id:x.id,detail:'未获得可用评分，未参与实验推荐。'})):[]};
   }
   function validate(groups){
@@ -283,7 +289,7 @@ const Demo = (() => {
       <p>${h(taskData.equation)} · ${h(s.members.join(' / '))}</p><p>${s.rules||s.raw||s.included.length!==catalog.length?'交互模拟评分':'0.2.1 归档排序'} · 实验反馈为演示数据</p>
       <h2>入选文献</h2>${catalog.filter(p=>s.included.includes(p.id)).map(p=>`<p>${external(p.title,publicationUrl(p))} · PDF 第 ${p.page} 页</p>`).join('')}
       <h2>机制规则</h2>${rules.map(g=>`<h3>${h(g.title)}</h3>${g.checks.map(c=>`<p>${h(c.description)} · ${c.enabled===false?'未启用':(100*c.weight).toFixed(2)+'%'}</p>`).join('')}`).join('')}
-      <h2>候选排名</h2><table><tr><th>排名</th><th>蛋白 ID</th><th>得分</th></tr>${rows.map(x=>`<tr><td>${x.rank}</td><td>${h(x.id)}</td><td>${x.score.toFixed(4)}</td></tr>`).join('')}</table>
+      <h2>候选排名</h2><table><tr><th>排名</th><th>蛋白 ID</th><th>排序分</th><th>原始分</th></tr>${rows.map(x=>`<tr><td>${x.rank}</td><td>${h(x.id)}</td><td>${x.score.toFixed(4)}</td><td>${x.native.toFixed(4)}</td></tr>`).join('')}</table>
       <h2>实验反馈</h2>${s.rounds.map((r,i)=>`<h3>第 ${i+1} 轮</h3>${r.ids.map((id,j)=>h(id)+' · '+h(r.values[j])+'%').join('<br>')}`).join('')||'暂无实验批次'}</html>`;
   }
   async function pack(s,a){

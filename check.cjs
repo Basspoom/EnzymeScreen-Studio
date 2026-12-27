@@ -15,9 +15,14 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
     const click=(action,id)=>p.locator(`[data-action="${action}"]${id?'[data-id="'+id+'"]':''}`).first().click();
     const picks='input[name=experimentPick]';
     await p.goto(base+'?ui=classic');
-    await p.waitForSelector('#createForm');
+    await p.waitForSelector('.gallery');
+    assert.equal(await p.locator('[data-action=skin]').count(),0);
     await p.goto(base);
     await p.waitForSelector('#molecule canvas');
+    for(const width of [360,768,1280,1920,1440]){
+      await p.setViewportSize({width,height:920});
+      assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }
     assert.equal(await p.locator('.dataset').count(),4);
     for(const [key,expected] of Object.entries(cases)){
       await click('dataset',key);
@@ -43,10 +48,16 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
       assert.equal(await p.inputValue("#refState"),scenes.at(-1));
       if(key==='C2'){
         await click('locate-evidence');
-        if(base.startsWith('http://127.0.0.1:23615/')){
-          await p.frameLocator('#pdf').locator('.page[data-loaded=true] canvas').first().waitFor();
-        }else await p.waitForSelector('#readerText');
+        await p.frameLocator('#pdf').locator('.page[data-loaded=true] canvas').first().waitFor();
         await p.locator('#closePdf').click();
+        await click('step','2A');
+        await click('read-pdf');
+        const frame=p.frameLocator('#paperFrames iframe:not([hidden])');
+        await frame.locator('.page[data-loaded=true] canvas').first().waitFor();
+        await click('paper-full');
+        assert(await p.locator('.paper-dock.reader-full').isVisible());
+        await click('paper-full');
+        await click('paper-close');
       }
       await p.locator('#goHome').click();
       await click('demo-ready','4');
@@ -58,6 +69,9 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
       assert.equal(new Set(input).size,expected[0]);
       assert.deepEqual([...ranked.rows.map(x=>x[0]),...ranked.failed].sort(),input.sort());
       assert.deepEqual(ids,ranked.rows.slice(0,10).map(row=>row[0]));
+      const bins=Array(50).fill(0);
+      for(const row of ranked.rows)bins[Math.min(49,Math.floor(row[2]*50))]++;
+      assert.deepEqual(await p.evaluate(()=>results.histogram),bins);
       await click('step','6');
       assert.deepEqual(await p.locator(picks+':checked').evaluateAll(nodes=>nodes.map(n=>n.value)),ids);
       await p.fill('#expCount','3');
@@ -65,8 +79,7 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
       await p.locator(picks).first().check();
       await p.fill('#expSearch',ranked.rows.at(-1)[0]);
       await p.locator(picks).first().check();
-      await click('skin','classic');
-      await click('skin','studio');
+      await p.waitForSelector('.cover #molecule canvas');
       assert.equal(await p.locator('.case-tag').count(),1);
       assert.equal(await p.inputValue('#expCount'),'5');
       await click('exp-confirm');
@@ -86,11 +99,16 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
       }
       await p.locator('#goHome').click();
     }
-    await click('skin','classic');
     await click('dataset','C2');
+    await click('custom');
     await p.waitForFunction(()=>document.querySelector('[name=fasta]').files.length);
     await p.locator('#createForm button[type=submit]').click();
     await p.waitForFunction(()=>run?.key==='C2'&&run.count===1561);
+    await click('confirm-task');
+    await click('step','2B');
+    await p.waitForSelector('select[name=backend]');
+    assert.equal(await p.inputValue('select[name=backend]'),'bioofold2');
+    assert(await p.locator('select[name=backend] option[value=esmfold2]').count());
     assert.deepEqual(errors,[]);
     console.log('All four case previews passed.');
   }finally{await browser.close();}

@@ -21,19 +21,20 @@ const Experiments=(()=>{
   }
   const pickLabel=()=>`已选 ${picked.size} / ${suggestions.length} 条${picked.size>0&&suggestions.every((x,i)=>picked.has(x.id)===(i<picked.size))?' · Top '+picked.size:' · 手动选择'}`;
   function table(updated){
+    const dual=run.task.reference_set.ids.length>1&&!run.modified;
     const q=filter.trim().toLowerCase();
     const rows=q?suggestions.filter(x=>(x.title+' '+x.id).toLowerCase().includes(q)):suggestions;
     page=Math.min(page,Math.max(0,Math.ceil(rows.length/pageSize)-1));
     const start=page*pageSize,end=Math.min(rows.length,start+pageSize);
     if(!rows.length)return '<p class="empty">未找到匹配的候选蛋白。</p>';
     return `<div class="scroll exp-table" id="expTable"><table><thead><tr><th>选入</th><th>${updated?'推荐顺序':'排名'}</th><th>候选蛋白</th>
-      <th>筛选得分</th>${updated?'<th>更新后得分</th><th>本轮变化</th>':''}<th>规则覆盖率</th></tr></thead>
+      ${dual?'<th>原始分</th><th>排序分</th>':'<th>筛选得分</th>'}${updated?'<th>更新后得分</th><th>本轮变化</th>':''}<th>规则覆盖率</th></tr></thead>
       <tbody>${rows.slice(start,end).map(x=>{
         const delta=x.previous-x.position;
         return `<tr class="${picked.has(x.id)?'picked':''}">
           <td><input type="checkbox" name="experimentPick" aria-label="选择 ${h(x.id)}" value="${h(x.id)}"${checked(picked.has(x.id))}></td>
           <td>${x.position}</td><td><strong>${h(x.title)}</strong><small>${h(x.id)}</small></td>
-          <td>${x.score.toFixed(4)}</td>${updated?`<td><strong>${x.next.toFixed(4)}</strong></td><td>${delta?tag((delta>0?'↑ ':'↓ ')+Math.abs(delta),delta>0?'':'neutral'):'—'}</td>`:''}
+          ${dual?`<td>${x.native.toFixed(4)}</td>`:''}<td>${x.score.toFixed(4)}</td>${updated?`<td><strong>${x.next.toFixed(4)}</strong></td><td>${delta?tag((delta>0?'↑ ':'↓ ')+Math.abs(delta),delta>0?'':'neutral'):'—'}</td>`:''}
           <td>${(x.coverage*100).toFixed(1)}%</td></tr>`;
       }).join('')}</tbody></table></div>
       <div class="row between"><small>${start+1}–${end} / ${rows.length}</small><div class="actions">

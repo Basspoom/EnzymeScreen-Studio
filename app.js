@@ -9,7 +9,7 @@ const list = value => Array.isArray(value) ? value : [];
 const number = value => Number.isFinite(Number(value)) && value !== null && value !== '' ? Number(value) : null;
 const display = value => Array.isArray(value) ? value.map(display).filter(Boolean).join(' · ') : value && typeof value === 'object' ? Object.values(value).map(display).filter(Boolean).join(' · ') : String(value ?? '');
 const labels = {
-  backend:{esmfold2:'ESMFold2',protenix:'Protenix',bioofold2:'BiooFold2',boltz2:'Boltz-2'},
+  backend:{bioofold2:'BiooFold2',esmfold2:'ESMFold2',protenix:'Protenix',boltz2:'Boltz-2'},
   role:{substrate:'底物',product:'产物',cofactor:'辅因子',cosubstrate:'共底物',metal:'金属离子',solvent:'溶剂',other:'其他'},
   direction:{'':'未指定',forward:'正向',reverse:'逆向',reversible:'可逆'},
   origin:{experimental:'实验结构',predicted:'预测结构',unresolved:'待核实'},
@@ -836,22 +836,24 @@ function evidencePanel() {
   }
   const searchCaption=search.complete?`已发现 ${search.found} 篇 · 推荐 ${search.selected} 篇`:
     `${phase==='stopped'?'已停止':phase==='error'?'已中断':phase==='selection'?'正在核实文献与适用性':'等待任务确认'} · 已发现 ${search.found} 篇`;
-  const downloadCaption=phase==='awaiting_login'?'等待配置高校 WebVPN，或跳过后手动补齐':choosing?'等待你勾选文献并确认下载':search.complete?`已获取 ${download.downloaded} 篇 · 获取失败 ${download.failed} 篇${download.missing?' · 未获得 '+download.missing+' 篇':''}`:'等待筛选完成，已发现的文献先显示在下方';
+  const fullCount=selectedPapers.filter(p=>available(p)&&!p.digest).length;
+  const downloadCaption=phase==='awaiting_login'?'等待配置高校 WebVPN，或跳过后手动补齐':choosing?'等待你勾选文献并确认下载':phase==='ready'?`已整理 ${download.downloaded} 篇 · ${fullCount} 篇可直接阅读全文`:search.complete?`已获取 ${download.downloaded} 篇 · 获取失败 ${download.failed} 篇${download.missing?' · 未获得 '+download.missing+' 篇':''}`:'等待筛选完成，已发现的文献先显示在下方';
   const cards=selectedPapers.map(p=>{
     const doi=p.doi?external('DOI '+p.doi,'https://doi.org/'+p.doi):p.pmid?external('PMID '+p.pmid,'https://pubmed.ncbi.nlm.nih.gov/'+p.pmid+'/'):'';
     const summary=p.research_summary||p.reading?.notes||p.abstract||p.evidence||'';
-    const status=p.provisional?'筛选中':available(p)?p.digest?'证据已整理':'全文已保存':choosing?'待确认下载':p.download_selected===false?'未选择下载':(p.asset||p.local_url)&&p.reading?.status==='missing'?'全文未通过核验':p.download_status==='failed'?'本次获取未成功':phase==='download'?'等待获取全文':'未获得全文';
+    const status=p.provisional?'筛选中':available(p)?p.digest?'待导入全文':p.local_url?.startsWith('blob:')?'已导入':'全文可读':choosing?'待确认下载':p.download_selected===false?'未选择下载':(p.asset||p.local_url)&&p.reading?.status==='missing'?'全文未通过核验':p.download_status==='failed'?'本次获取未成功':phase==='download'?'等待获取全文':'未获得全文';
     return `<article class="lit-card${paperActive?.id===p.id?' reading-active':''}"><input class="paper-choice" type="checkbox" name="${choosing?'downloadPaper':'rulePaper'}" id="choose-${h(p.id)}" value="${h(p.id)}"${checked(!p.provisional&&chosen.has(p.id))}${disabled(locked||p.provisional||phase==='selection'||(!choosing&&p.download_selected===false))}>
       <div class="lit-meta">${h([p.journal,p.year].filter(Boolean).join(' · '))}${!p.provisional?tag(p.recommended?'推荐用于规则':'相关参考','neutral'):''}</div>
       <h3 lang="en"><label for="choose-${h(p.id)}">${h(p.title)}</label></h3>
       ${summary?`<p><strong>主要研究内容</strong>${h(summary)}</p>`:''}<p><strong>${p.provisional?'核对内容':'选择理由'}</strong>${h(p.provisional?'正在核对这篇文献对当前参考酶及反应的适用性。':p.reason||'')}</p>
-      <footer>${doi}${tag(status,available(p)?'':'neutral',(p.provisional&&phase==='selection'||!p.provisional&&phase==='download'&&p.download_selected!==false)&&!available(p)&&p.download_status!=='failed'&&!p.local_url&&!p.asset)}${available(p)?btn(p.digest?'查阅证据':'打开本地全文','read-pdf',p.id,{kind:'ghost'}):''}${!locked&&!available(p)&&p.download_selected!==false&&['ready','awaiting_login','error'].includes(phase)?btn('补充本地 PDF','paper-upload',p.id,{kind:'ghost'}):''}</footer></article>`;
+      <footer>${doi}${tag(status,available(p)?'':'neutral',(p.provisional&&phase==='selection'||!p.provisional&&phase==='download'&&p.download_selected!==false)&&!available(p)&&p.download_status!=='failed'&&!p.local_url&&!p.asset)}${available(p)?btn(p.digest?'查阅证据':'阅读全文','read-pdf',p.id,{kind:'ghost'}):''}${p.digest?btn('打开本机 PDF','paper-upload',p.id,{kind:'ghost'}):''}${!locked&&!available(p)&&p.download_selected!==false&&['ready','awaiting_login','error'].includes(phase)?btn('补充本地 PDF','paper-upload',p.id,{kind:'ghost'}):''}</footer></article>`;
   }).join('');
-  return hero('文献与证据',tag(locked?'已确认入选文献':phase==='stopped'?'已停止':active?'文献收集中':'文献审核',locked?'':'neutral',active&&!locked),'选择用于制定机制细则的文献，并随时对照本地全文。')
+  return hero('文献与证据',tag(locked?'已确认入选文献':phase==='stopped'?'已停止':active?'文献收集中':'文献审核',locked?'':'neutral',active&&!locked),'选择用于制定机制细则的文献，点击“阅读全文”可与证据并排阅读。')
     +`<section class="lit-work">
     ${section('',`<div class="two literature-progress">${progressBar('检索与筛选文献',search.complete?search.found:null,search.complete?search.found:null,searchCaption,phase==='selection')}
       ${progressBar('下载原文'+(state.download_channel?.channel==='scihub'?' · Sci-Hub':state.download_channel?.channel==='webvpn'?' · 高校 WebVPN':''),download.processed,download.total||null,downloadCaption,phase==='download')}</div>`
       +(phase==='reading'||phase==='publish'?`<div class="reading-status activity" role="status">${phase==='reading'?'正在阅读全文并提取证据':'正在核对原文位置与证据记录'}</div>`:''))}
+    ${PaperLibrary.toolbar()}
     ${state.recovery?.phase==='repairing'?callout(state.recovery.message,false,true):''}${phase==='awaiting_login'?callout(state.message)+`<div class="actions">${btn('配置 / 登录 WebVPN','download-setup','',{kind:'ghost'})}${btn('已登录，继续下载','download-resume')}${btn('跳过，使用已有全文','download-skip','',{kind:'ghost'})}</div>`:''}${phase==='error'?callout(state.error||'自动恢复未完成，请查看保留的诊断记录',true):''}${run.paper_selection?.error?callout(run.paper_selection.error,true):''}
     ${cards?`<div class="row between lit-toolbar"><p id="paperChoiceCount">${search.complete?`${choosing?'准备下载的文献':'用于制定规则的文献'} · 已选 ${chosen.size} / ${selectedPapers.length} 篇`:`已发现 ${selectedPapers.length} 篇文献 · 尚未完成筛选`}</p>
       ${choosing?`<div class="actions">${btn('全选','download-choice','all',{kind:'ghost'})}${btn('清空','download-choice','none',{kind:'ghost'})}${btn('仅推荐','download-choice','recommended',{kind:'ghost'})}</div>`:''}
@@ -884,7 +886,10 @@ function showInlinePaper(p,location={}) {
   } else if(location.page||location.anchor) frame.src=paperViewerUrl(p,location);
   for(const [id,f] of paperFrames)f.hidden=id!==p.id;
   el('paperTitle').textContent=p.title;el('paperExternal').href=paperViewerUrl(p,location);
+  el('paperSave').href=paperUrl(p);
+  el('paperSave').download=(p.doi||p.pmid||p.id).replace(/[^a-z0-9.-]/ig,'_')+'.pdf';
   render();
+  el('paperSlot')?.scrollIntoView({block:'nearest'});
 }
 
 function publicationUrl(p){return p.doi?'https://doi.org/'+encodeURI(p.doi):'https://pubmed.ncbi.nlm.nih.gov/'+encodeURIComponent(p.pmid)+'/';}
@@ -895,14 +900,14 @@ function paperUrl(p,location={}) {
 }
 function paperViewerUrl(p,locator={}) {
   const source=new URL(paperUrl(p,locator),document.baseURI);
-  if(!source.pathname.toLowerCase().endsWith('.pdf'))return source.href;
+  if(source.protocol!=='blob:'&&!source.pathname.toLowerCase().endsWith('.pdf'))return source.href;
   const page=source.hash;source.hash='';
   const viewer=new URL('vendor/pdfjs/web/viewer.html',document.baseURI);
   viewer.searchParams.set('file',source.href);viewer.hash=page;return viewer.href;
 }
 function openPaperFile(p, location={}) {
   if (!p) throw new Error('未找到登记的论文');
-  if(p.digest){Studio.digest(p);return;}
+  if(p.digest){Studio.digest(p,location);return;}
   if(current==='2A') {showInlinePaper(p,location);return;}
   const url=paperViewerUrl(p,location);
   el('readerTitle').textContent=p.title;
@@ -964,7 +969,7 @@ function telemetryView() {
     }).join('')}</div></div>`;
 }
 function predictionForm() {
-  const d=predictionDraft||(predictionDraft={backend:'esmfold2',gpus:[]});
+  const d=predictionDraft||(predictionDraft={backend:'bioofold2',gpus:[]});
   return section('开始结构预测',`<form id="predictionForm" class="stack">
     <label>预测模型 <select name="backend">${Object.entries(labels.backend).map(([key,name])=>
     `<option value="${key}"${key===d.backend?' selected':''}${disabled(telemetry?.backends?.[key]?.ready===false)}>${name}${telemetry?.backends?.[key]?.ready===false?'（不可用）':''}</option>`).join('')}</select></label>
@@ -1377,11 +1382,18 @@ async function ranking() {
 function rankingSignature(){return JSON.stringify([results?.total,results?.filtered_total,results?.done,results?.offset,results?.rows?.map(r=>[r.id,r.score,r.coverage]),results?.histogram]);}
 const scoreText=(v,d=3)=>number(v)==null?'—':Number(v).toFixed(d);
 function histogramView(r) {
-  const axis=!run.modified&&run.task.reference_set.ids.length>1?'分支内百分位（0–1）':'机制兼容性得分';
-  const hist=list(r.histogram),maximum=Math.max(1,...hist);
-  return hist.length?`<div class="distribution"><div class="hist-scale"><span>${maximum}</span><span>候选数</span><span>0</span></div><div><div class="hist" role="img" aria-label="${axis}分布">${hist.map((n,i)=>
-    `<div class="bar" title="${(i/hist.length).toFixed(2)}–${((i+1)/hist.length).toFixed(2)} · ${n} 条" style="height:${n/maximum*100}%"></div>`).join('')}</div>
-    <div class="axis"><span>0</span><span>${axis}</span><span>1</span></div></div></div>`:'';
+  const bins=list(r.histogram),max=Math.max(0,...bins);
+  if(!max)return empty('等待评分结果');
+  const start=Math.floor(bins.findIndex(Boolean)/5)*5;
+  const axis=run.modified?'模拟机制评分':'机制兼容性原始分';
+  const range=i=>(i/bins.length).toFixed(2);
+  const peak=bins.indexOf(max);
+  return `<div class="distribution"><div class="hist-scale"><span>${max}</span><span>候选数</span><span>0</span></div><div>
+    <div class="hist" role="img" aria-label="${axis}分布，共 ${r.total} 条，最高区间 ${range(peak)} 至 ${range(peak+1)}，${max} 条">
+      ${bins.slice(start).map((n,j)=>`<div class="bar" title="${range(j+start)}–${range(j+start+1)} · ${n} 条" style="height:${n/max*100}%"></div>`).join('')}
+    </div><div class="axis"><span>${range(start)}</span><span>${axis}</span><span>1.00</span></div>
+    <small class="hist-summary">${r.total.toLocaleString('en-US')} 条 · 中位数 ${scoreText(r.median)} · 峰值区间 ${range(peak)}–${range(peak+1)}</small>
+  </div></div>`;
 }
 function scorePanel() {
   const c=run.progress?.scores||{},r=results||{rows:[],total:0,groups:[],failures:[],histogram:[]};
@@ -1389,19 +1401,19 @@ function scorePanel() {
   const failed=list(r.failures).filter(x=>x.status!=='unassigned'&&!x.unassigned).length, count=r.filtered_total??r.total;
   const scoring=Boolean(!r.done&&(run.progress?.score_busy||c.running||c.queued));
   const allPage=r.rows.length&&r.rows.every(x=>rankSelection.has(x.id));
-  return hero('候选评分排名',tag(r.done?'评分完成':'分批评分',r.done?'':'neutral',scoring),run.modified?'演示重排 · 按已启用的归档细则贡献更新，未执行新预测。':run.task.reference_set.ids.length>1?'归档顺序采用分支内百分位。点击候选查看分支原始分与细则贡献。':'按归档评分排序，点击候选可查看细则贡献。')
+  return hero('候选评分排名',tag(r.done?'评分完成':'分批评分',r.done?'':'neutral',scoring),run.modified?'演示重排 · 按已启用的归档细则贡献更新，未执行新预测。':run.task.reference_set.ids.length>1?'分布图展示各候选的原始分。跨分支排名和实验选样采用分支内百分位。':'按归档评分排序，点击候选可查看细则贡献。')
     +`<div class="score-overview">${section('评分概览',metric([['候选总数',run.count],['已获排名',r.total],...(r.low_confidence?[['低置信参考分支',r.low_confidence]]:[]),['评分失败',failed],...(unassigned?[['未能归类',unassigned]]:[]),['待处理',Math.max(0,run.count-r.total-failed-unassigned)]])
       +progressBar('已处理',r.total+failed+unassigned,run.count,'',scoring)+(failed?tag(failed+' 条未评分，未列入推荐','neutral'):''))}${section('得分分布',histogramView(r))}</div>`
     +section('候选与机制规则',`<form id="rankFilter" class="rank-toolbar">${input('搜索候选名称或 ID','query',rankFilter.query,'maxlength="500" placeholder="输入候选名称"')}
-      ${choose('展示顺序','sort',{rank:'排名顺序',score_asc:'得分从低到高',coverage:'覆盖率从高到低',title:'候选名称'},rankFilter.sort)}${submit('应用','ghost')}</form>
+      ${choose('展示顺序','sort',{rank:'排名顺序',score_asc:'排序分从低到高',native:'原始分从高到低',coverage:'覆盖率从高到低',title:'候选名称'},rankFilter.sort)}${submit('应用','ghost')}</form>
       <div class="row between rank-actions"><div class="row">${btn('排名表','rank-mode','table',{kind:'ghost',pressed:rankMode==='table'})}${btn('规则热图','rank-mode','heatmap',{kind:'ghost',pressed:rankMode==='heatmap'})}</div>
       <div class="row"><span id="rankChosen">已选 ${rankSelection.size} 条</span>${btn('清空选择','rank-clear','',{kind:'ghost'})}${btn('导出已选','rank-export','',{disabled:!rankSelection.size||!r.done})}${r.done?btn('实验选样','to-experiment','',{kind:'ghost'}):''}</div></div>
       ${r.rows.length?`<div class="scroll ranking-scroll" id="rankingScroll"><table class="ranking-table ${rankMode==='heatmap'?'heatmap-table':''}"><thead><tr>
-      <th class="pin-rank"><label class="check"><input type="checkbox" name="rankAll" aria-label="选择本页全部候选"${checked(allPage)}>排名</label></th><th class="pin-name">候选</th><th class="pin-score">总分</th>
+      <th class="pin-rank"><label class="check"><input type="checkbox" name="rankAll" aria-label="选择本页全部候选"${checked(allPage)}>排名</label></th><th class="pin-name">候选</th><th class="pin-score">${run.task.reference_set.ids.length>1&&!run.modified?'排序分':'总分'}</th>
       ${rankMode==='table'?'<th>覆盖率</th><th>限制状态</th>':''}${r.groups.map(g=>`<th>${h(g.title)}</th>`).join('')}</tr></thead><tbody>
       ${r.rows.map(x=>`<tr class="${rankSelection.has(x.id)?'rank-selected':''}"><td class="pin-rank"><label class="check"><input name="rankCandidate" type="checkbox" value="${h(x.id)}" aria-label="选择 ${h(x.title)}"${checked(rankSelection.has(x.id))}>${h(x.rank)}</label></td>
       <td class="pin-name name">${btn(x.title,'candidate-detail',x.id,{kind:'link-like'})}<small title="${h(x.assignment?.basis||'')}">${h([x.id,x.reference_accession,x.assignment?.low_confidence?'低置信归属':''].filter(Boolean).join(" · "))}</small></td>
-      <td class="pin-score num"><strong>${scoreText(x.score,4)}</strong>${x.lower!==x.upper?`<small>${scoreText(x.lower)}–${scoreText(x.upper)}</small>`:''}</td>
+      <td class="pin-score num"><strong>${scoreText(x.score,4)}</strong>${run.task.reference_set.ids.length>1&&!run.modified?`<small>原始分 ${scoreText(x.native,4)}</small>`:''}${x.lower!==x.upper?`<small>${scoreText(x.lower)}–${scoreText(x.upper)}</small>`:''}</td>
       ${rankMode==='table'?`<td class="num">${scoreText(x.coverage*100,1)}%</td><td>${h(x.limiting_state||'—')}</td>`:''}
       ${r.groups.map(g=>{const v=x.groups?.[g.id],color=v?`background:hsl(174 45% ${96-Math.max(0,Math.min(1,Number(v.score)||0))*66}%);color:${v.score>.65?'white':'#173e43'}`:'';
         return `<td class="heat" style="${color}" title="${h(g.title)} · 得分 ${scoreText(v?.score)} · 覆盖率 ${scoreText(v?.coverage*100,1)}%">${scoreText(v?.score,2)}</td>`;}).join('')}</tr>`).join('')}
@@ -1836,12 +1848,9 @@ const actions={
     await refreshList();await openRun(created.id,step);window.scrollTo(0,0);
   },
   async 'to-experiment'(){Experiments.useRanking();await actions.step('6');},
-  'paper-upload'(id){
-    const picker=document.createElement('input');picker.type='file';picker.accept='.pdf,application/pdf';
-    picker.onchange=()=>void act(async()=>{const pdf=picker.files[0];if(!pdf)return;if(pdf.size>60_000_000)throw Error('PDF 上限为 60 MB');
-      await rpc('import_literature_pdf',{batch:run.collection.batch,paper_id:id,pdf_b64:await as64(pdf)});run=await rpc('get_run');render();return '全文已保存，将核对论文身份并更新证据。';});
-    picker.click();
-  },
+  'paper-upload'(id){PaperLibrary.choose(paperById(id));},
+  'paper-bundle'(){PaperLibrary.choose();},
+  'paper-forget':PaperLibrary.forget,
   'download-setup':openDownloadSetup,
   'download-setup-close'(){el('downloadSetup').close();},
   'download-login'(){return saveDownloadSetup(true);},
@@ -2267,7 +2276,7 @@ el('flowToggle').onclick=event=>{
   toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'));
 };
 
-const splitLimits={rail:[120,document.documentElement.classList.contains('studio')?184:166,280,'px'],structure:[30,52,70,'%'],reader:[35,67,92,'vw'],paper:[25,38,65,'%']};
+const splitLimits={rail:[120,184,280,'px'],structure:[30,52,70,'%'],reader:[35,67,92,'vw'],paper:[25,38,65,'%']};
 const splitValues={};
 function applySplit(name,value) {
   const [min,initial,max,unit]=splitLimits[name];
