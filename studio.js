@@ -26,10 +26,9 @@ const shapes={
 const Studio=(()=>{
   const icon=(name,size=18)=>`<svg class="sym" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${shapes[name]}</svg>`;
   const ui=document.documentElement;
-  let classic=(new URLSearchParams(location.search).get('ui')||localStorage.getItem('studio.skin'))==='classic';
+  let classic=new URLSearchParams(location.search).get('ui')==='classic';
   let custom=false, spinning=!matchMedia('(prefers-reduced-motion: reduce)').matches;
   let model,resize,animation,previous,token=0;
-  localStorage.setItem("studio.skin",classic?"classic":"studio");
   const isGallery=()=>!classic&&!custom;
   const choices={C2:['乙酸酯水解',4,9],C4:['丁酸酯水解',5,10],C8:['辛酸酯水解',7,9],AroQ:['分支酸变位',10,9]};
   const label={1:'FlaskConical','2A':'BookOpen','2B':'Box',3:'ScanLine',4:'ChartNoAxesColumn',5:'FileDown',6:'Beaker'};
@@ -178,7 +177,7 @@ const Studio=(()=>{
     },
     skin(id){
       if(busy||classic===(id==='classic'))return;
-      classic=id==='classic';localStorage.setItem('studio.skin',id);
+      classic=id==='classic';
       route(location.href);
       applySkin();
       if(run){before();navigation();after(false);window.dispatchEvent(new Event('resize'));return;}

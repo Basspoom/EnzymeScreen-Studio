@@ -14,7 +14,9 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
     p.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url());});
     const click=(action,id)=>p.locator(`[data-action="${action}"]${id?'[data-id="'+id+'"]':''}`).first().click();
     const picks='input[name=experimentPick]';
-    await p.goto(base+'?ui=studio');
+    await p.goto(base+'?ui=classic');
+    await p.waitForSelector('#createForm');
+    await p.goto(base);
     await p.waitForSelector('#molecule canvas');
     assert.equal(await p.locator('.dataset').count(),4);
     for(const [key,expected] of Object.entries(cases)){
