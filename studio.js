@@ -49,12 +49,13 @@ const PaperLibrary=(()=>{
     req.onerror=()=>resolve();
   }));
   function source(p){
+    if(!p.pdf||p.localOnly&&!links.has(p.pdf))return {};
     const edition=editions[p.doi];
     const url=links.get(p.pdf)||(edition?'demo/articles/'+edition+'.pdf':local?'papers/'+p.pdf+'.pdf':'');
     return {asset:p.pdf+'.pdf',local_url:url,digest:!url,reading:{status:'read'}};
   }
   function toolbar(){
-    return `<div class="paper-import"><button class="ghost" data-action="paper-bundle">导入本机文献</button>
+    return `<div class="paper-import"><button class="ghost" data-action="paper-add">${Studio.icon('Plus',16)} 补充文献</button><button class="ghost" data-action="paper-bundle">导入本机文献</button>
       <small>PDF 或 ZIP · 仅保存在此浏览器</small>
       ${links.size?`<button class="link-like" data-action="paper-forget">清除本机导入的 ${links.size} 篇</button>`:''}</div>`;
   }
@@ -76,19 +77,29 @@ const PaperLibrary=(()=>{
     render();
   }
   const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
-  async function ingest(files,paper,locator){
+  async function ingest(files,paper,locator,addNew){
     if(!files.length)return;
     if(files.reduce((n,f)=>n+f.size,0)>60000000)throw Error('一次导入上限为 60 MB。');
-    const catalogs=await Promise.all(Object.keys(Demo.cases).map(k=>fetch('demo/'+k+'/task.json').then(r=>r.json())));
-    const known=new Set(catalogs.flatMap(c=>c.papers.map(p=>p.pdf)));
+    const library=await index();
+    const known=new Set(library.map(c=>c.pdf).filter(Boolean));
+    if(paper?.localOnly)known.add(paper.pdf);
+    let supplement;
     const items=new Map();
     let skipped=0;
     async function add(bytes,expected){
       if(new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-')throw Error('文件不是有效的 PDF。');
       let key=await hash(bytes);
       if(expected&&expected!==key)throw Error('文献包校验失败，请重新选择原始文献包。');
-      if(paper&&paper.pdf!==key){
-        if(known.has(key))throw Error('此 PDF 属于另一篇文献。');
+      if(addNew||paper&&!paper.pdf){
+        const archived=library.find(p=>p.pdf===key);
+        const existing=paperCatalog().find(p=>p.pdf===key);
+        if(paper&&archived&&archived.id!==paper.id)throw Error('该 PDF 对应其他文献。');
+        supplement=archived||{id:paper?.id||existing?.id||'local-'+key.slice(0,20),
+          title:paper?.title||existing?.title||files[0].name.replace(/\.pdf$/i,''),
+          doi:paper?.doi,pmid:paper?.pmid,journal:paper?.journal,year:paper?.year,pdf:key,localOnly:true};
+        known.add(key);
+      }else if(paper&&paper.pdf!==key){
+        if(known.has(key)&&!library.some(p=>p.pdf===key&&p.id===paper.id))throw Error('此 PDF 属于另一篇文献。');
         if(!confirm('此文件与归档版本不同。确认对应这篇文章吗？页码可能不同。\n'+paper.title))return;
         key=paper.pdf;
       }
@@ -108,13 +119,18 @@ const PaperLibrary=(()=>{
     }
     if(!items.size)throw Error('没有匹配到归档文献。其他版本可在对应文章下选择“打开本机 PDF”。');
     await commit([...items.values()]);
-    if(paper&&paperById(paper.id))openPaperFile(paperById(paper.id),locator);
+    if(supplement)await includePaper(supplement);
+    else if(paper){
+      const row=paperById(paper.id);
+      if(row?.local_url)openPaperFile(row,locator);
+      else await includePaper(paper);
+    }
     return `已在此浏览器保存 ${items.size} 篇全文。${skipped?'未匹配 '+skipped+' 篇。':''}`;
   }
-  function choose(paper=null,locator={}){
+  function choose(paper=null,locator={},addNew=false){
     const input=el('paperFiles');
-    input.value='';input.multiple=!paper;input.accept=paper?'.pdf':'.pdf,.zip';
-    input.onchange=()=>{const files=[...input.files];input.value='';void act(()=>ingest(files,paper,locator),'正在核验本机文献…');};
+    input.value='';input.multiple=!paper&&!addNew;input.accept=paper||addNew?'.pdf':'.pdf,.zip';
+    input.onchange=()=>{const files=[...input.files];input.value='';void act(()=>ingest(files,paper,locator,addNew),'正在核验本机文献…');};
     input.click();
   }
   async function forget(){
@@ -122,7 +138,68 @@ const PaperLibrary=(()=>{
       await commit(null);return '已清除本机导入的 PDF。';
     }
   }
-  return {source,ready,choose,toolbar,forget};
+  let indexPromise,matches=[];
+  async function index(){
+    if(!indexPromise)indexPromise=Promise.all(Object.keys(Demo.cases).map(async k=>{
+      const get=async file=>{
+        const response=await fetch('demo/'+k+'/'+file+'.json');
+        if(!response.ok)throw Error('文献索引暂不可用。');
+        return response.json();
+      };
+      const [task,related]=await Promise.all([get('task'),get('related')]);
+      return [...task.papers,...related];
+    })).then(sets=>sets.flat())
+       .catch(error=>{indexPromise=null;throw error;});
+    return indexPromise;
+  }
+  const normalize=s=>String(s||'').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]/gu,'');
+  async function find(form){
+    const q=field(form,'q').value.trim().replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i,'');
+    const out=el('supplementMatches'),needle=normalize(q);
+    if(needle.length<3){out.textContent='请至少输入三个字符。';return;}
+    out.innerHTML='<span class="activity">正在检索文献…</span>';
+    const doi=/^10\.\d{4,9}\/\S+$/i.test(q);
+    try{
+      // Keep all archived editions for import. Prefer this task's copy in search.
+      const records=[...new Map([...(await index()),...paperCatalog()].map(p=>[p.id,p])).values()];
+      matches=records.filter(p=>doi?p.doi?.toLowerCase()===q.toLowerCase():normalize(p.title).includes(needle));
+      if(!matches.length){
+        matches=[{id:'extra-'+(await hash(new TextEncoder().encode(needle))).slice(0,20),title:q,doi:doi?q:'',unverified:true}];
+      }
+      out.innerHTML=matches.slice(0,12).map((p,i)=>{
+        const existing=paperCatalog().find(t=>t.id===p.id),available=existing?.local_url||source(p).local_url;
+        const link=publicationUrl(p)||'https://pubmed.ncbi.nlm.nih.gov/?term='+encodeURIComponent(q);
+        return `<article class="subbox stack"><strong>${h(p.title)}</strong>
+          <small>${p.unverified?'本地未匹配 · 题录待核对':h([p.journal,p.year,p.doi].filter(Boolean).join(' · '))}</small>
+          <div class="row between">${external(p.doi?'前往出版页':'在 PubMed 检索',link)}
+          ${btn(available?existing?.local_url?'阅读全文':'获取全文':existing?'查看题录':'加入题录','paper-include',i,{kind:'ghost'})}</div></article>`;
+      }).join('');
+    }catch(error){out.textContent=error.message;}
+  }
+  async function includePaper(p){
+    const existing=paperCatalog().find(t=>t.id===p.id);
+    if(!existing||!existing.local_url&&source(p).local_url){
+      const data={...p};
+      if(!existing?.recommended){
+        data.recommended=false;
+        delete data.reason;delete data.page;
+      }
+      run=await rpc('supplement',{paper:data});
+    }
+    el('paperAdd').close();el('supplementMatches').replaceChildren();
+    render();
+    const row=paperById(p.id);
+    if(row?.local_url)openPaperFile(row);
+    else el('choose-'+p.id)?.closest('.lit-card')?.scrollIntoView({block:'center'});
+    return row?.local_url?'全文已就绪。':'题录已加入，可打开出版页或补充本机 PDF。';
+  }
+  const actions={
+    'paper-add'(){el('findPaper').reset();el('supplementMatches').replaceChildren();el('paperAdd').showModal();},
+    'paper-cancel'(){el('paperAdd').close();},
+    'paper-new-file'(){el('paperAdd').close();choose(null,{},true);},
+    'paper-include'(id){return includePaper(matches[id]);}
+  };
+  return {source,ready,choose,toolbar,forget,actions,find};
 })();
 
 const Studio=(()=>{
@@ -132,8 +209,8 @@ const Studio=(()=>{
   let model,animation,displayed,visible=false,token=0;
   const pointers=new Set();
   let lastQuery=location.search,params=new URLSearchParams(lastQuery);
-  const isGallery=()=>!run&&params.has('case')&&!isInput();
-  const isInput=()=>!run&&params.has('input');
+  const isGallery=()=>!run&&params.has('examples');
+  const isInput=()=>!run&&params.has('case');
   const choices={C2:['乙酸酯水解',4,9],C4:['丁酸酯水解',5,10],C8:['辛酸酯水解',7,9],AroQ:['分支酸变位',10,9]};
   const label={1:'FlaskConical','2A':'BookOpen','2B':'Box',3:'ScanLine',4:'ChartNoAxesColumn',5:'FileDown',6:'Beaker'};
   const transition=(node,distance=8)=>{
@@ -164,9 +241,7 @@ const Studio=(()=>{
       <h2>${c.name}${k==='AroQ'?'变位':'水解'}</h2>
       <p class="formula-line">${k==='AroQ'?'分支酸二阴离子 <span>⟶</span> 顺式预苯酸二阴离子':c.short[0]+'酸对硝基苯酯 + 水 <span>⟶</span> '+c.short[0]+'酸根 + 对硝基苯酚 + H⁺'}</p>
       <div class="case-numbers">${[[c.count,'候选蛋白'],[data[1],'入选文献'],[data[2],'核心规则']].map(([n,t])=>`<div><b>${n.toLocaleString('en-US')}</b><span>${t}</span></div>`).join('')}</div>
-      <div class="actions primary-choice"><button data-action="start-case">开始运行 ${icon('ArrowRight',18)}</button>
-        <button class="ghost" data-action="custom">${icon('SlidersHorizontal',16)} 查看输入</button>
-        <button class="ghost" data-action="results">${icon('ChartNoAxesColumn',16)} 查看结果</button></div>`;
+      <div class="actions primary-choice"><button data-action="custom">查看输入 ${icon('ArrowRight',18)}</button></div>`;
   }
   function home(){
     if(!isGallery())return taskInput(isInput());
@@ -211,15 +286,17 @@ const Studio=(()=>{
     visible=entry.isIntersecting;spin();
   }).observe(scene);
   document.addEventListener('visibilitychange',spin);
-  async function showcase(){
-    const k=Demo.key,c=Demo.cases[k];
+  async function showcase(ref){
+    const k=Demo.key,identity=k+'/'+ref;
     ui.dataset.case=k;
-    if(displayed===k){spin();return;}
+    const badge=el('coverRef');
+    if(badge)badge.textContent=ref;
+    if(displayed===identity){spin();return;}
     const myToken=++token;
-    displayed=k;
-    caption.textContent=c.ref+' · 参考复合物';
+    displayed=identity;
+    caption.textContent=ref+' · 参考复合物';
     scene.classList.add('loading');
-    const res=await fetch(Demo.path(k,c.ref));
+    const res=await fetch(Demo.path(k,ref));
     if(!res.ok)throw Error('未读取参考结构');
     const cif=await res.text();
     if(token!==myToken)return;
@@ -238,10 +315,10 @@ const Studio=(()=>{
     model.zoom(1.08);model.render();
     scene.classList.remove('loading');transition(canvas,4);spin();
   }
-  function showModel(){
+  function showModel(ref=Demo.cases[Demo.key].ref){
     const key=Demo.key;
-    showcase().catch(()=>{
-      if(key!==Demo.key)return;
+    showcase(ref).catch(()=>{
+      if(displayed!==key+'/'+ref)return;
       cancelAnimationFrame(animation);displayed=null;
       model?.destroy?.();model=null;
       canvas.innerHTML=`<img class="fallback" src="demo/${Demo.cases[key].cid}.svg" alt="底物结构式">`;
@@ -257,6 +334,25 @@ const Studio=(()=>{
     el('reload').hidden=!run;
     ui.dataset.case=run?.key||Demo.key;
   }
+  let lastStates=new Map();
+  function cardStates(same){
+    const state=stepState(current),next=new Map();
+    const cards=document.querySelectorAll('#content :is(.box,.cover,.showcase,.dataset,.progress-block,.lit-card,.gpu,.exp-round),#steps button');
+    cards.forEach((card,i)=>{
+      let status=card.dataset.state||state;
+      if(card.classList.contains('exp-round'))status='done';
+      if(card.classList.contains('gpu'))status=stepState('2B');
+      if(card.classList.contains('export-panel')&&exportState)status=exportState.phase==='ready'?'done':'active';
+      if(current==='1'&&run&&run.brief_preparation.phase==='ready'&&card.matches('.box,.cover'))status='done';
+      card.dataset.state=status;
+      const key=card.id||card.dataset.id||card.querySelector('.paper-choice')?.id||String(i);
+      next.set(key,status);
+      if(!reduced.matches&&status==='done'&&(!same||lastStates.get(key)!==status)){
+        card.animate([{opacity:.65,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:340,easing:'ease-out'});
+      }
+    });
+    lastStates=next;
+  }
   function after(same){
     document.querySelectorAll('#steps button').forEach(b=>{b.querySelector('.step-no').innerHTML=icon(label[b.dataset.id]);});
     const key=Demo.key;
@@ -267,12 +363,12 @@ const Studio=(()=>{
       else {
         heading.classList.add('cover');
         if(heading.classList.contains('hero'))heading.insertAdjacentHTML('afterbegin',
-          `<div class="cover-label">${key}<i></i>${choices[key][0]}<i></i>${Demo.cases[key].ref}</div>`);
+          `<div class="cover-label">${key}<i></i>${choices[key][0]}<i></i><span id="coverRef">${Demo.cases[key].ref}</span></div>`);
         heading.append(scene);
       }
-      showModel();
-    }
-    if(!heading)spin();
+      showModel(run&&current==='3'&&referenceState?referenceScene(referenceState).accession:undefined);
+    }else spin();
+    cardStates(same);
     if(!same)transition(heading||el('content'));
     if(current==='2A'&&same)for(const paper of document.querySelectorAll('.paper-choice')){
       if(!previousPapers.has(paper.value))transition(paper.closest('.lit-card'),15);
@@ -289,11 +385,23 @@ const Studio=(()=>{
     params=new URLSearchParams(lastQuery);
   }
   async function openCase(step,push=true){
-    const created=step?await api('completed',{step}):await api('start_case',{key:Demo.key});
+    const created=await api('completed',{step});
     await refreshList();
     await openRun(created.id,step,{push});
   }
-  const instant=new Set(['dataset']);
+  function previewCase(k){
+    if(!isGallery()||busy||Demo.key===k)return;
+    Demo.select(k);
+    document.querySelectorAll('.dataset').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===k)));
+    el('description').innerHTML=description();
+    transition(el('description'),6);
+    showModel();
+    route('?examples='+encodeURIComponent(k));
+  }
+  for(const event of ['pointerover','focusin'])document.addEventListener(event,e=>{
+    const tile=e.target.closest('.dataset');
+    if(tile&&e.pointerType!=='touch')previewCase(tile.dataset.id);
+  });
   const canLeave=()=>!rulesDraft?.dirty||confirm('离开任务将放弃未保存的规则修改，继续吗？');
   async function leaveTask(page=''){
     if(!page&&!run&&!isGallery()&&!isInput())return;
@@ -302,18 +410,14 @@ const Studio=(()=>{
   }
   const handlers={
     dataset(k){
-      if(!isGallery()||busy||Demo.key===k)return;
       Demo.select(k);
-      document.querySelectorAll('.dataset').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===k)));
-      el('description').innerHTML=description();transition(el('description'),6);
-      showModel();
-      route('?case='+encodeURIComponent(k));
+      route('?examples='+encodeURIComponent(k));
+      return leaveTask('input');
     },
     home:()=>leaveTask(),
     examples:()=>leaveTask('examples'),
     custom:()=>leaveTask('input'),
-    results:()=>openCase('5'),
-    'start-case':()=>openCase()
+    results:()=>openCase('5')
   };
   function digest(p,locator){
     const dialog=el('viewer');el('readerTitle').textContent=p.title;
@@ -322,5 +426,5 @@ const Studio=(()=>{
     el('bindPaper').onclick=()=>{dialog.close();PaperLibrary.choose(p,locator);};
     if(!dialog.open)dialog.showModal();
   }
-  return {instant,route,navigateHistory,canLeave,openCase,actions:handlers,before,after,home,icon,digest};
+  return {showModel,route,navigateHistory,canLeave,openCase,actions:handlers,before,after,home,icon,digest};
 })();

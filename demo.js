@@ -24,9 +24,9 @@ const Demo = (() => {
   async function load(k){
     await PaperLibrary.ready;
     if(!Object.hasOwn(cases,k))throw Error('无效的数据集。');
-    if(!inflight.has(k))inflight.set(k,Promise.all(['task.json','ranking.json','candidates.fasta'].map(n=>asset(k+'/'+n)))
-      .then(([task,ranked,fasta])=>{
-        const data={...JSON.parse(task),...JSON.parse(ranked),fasta,input:parseFasta(fasta)};
+    if(!inflight.has(k))inflight.set(k,Promise.all(['task.json','ranking.json','candidates.fasta','related.json'].map(n=>asset(k+'/'+n)))
+      .then(([task,ranked,fasta,related])=>{
+        const data={related:JSON.parse(related),...JSON.parse(task),...JSON.parse(ranked),fasta,input:parseFasta(fasta)};
         if(data.rows.length+data.failed.length!==data.input.length)throw Error('候选与归档排名数量不一致。');
         data.items=data.rules.flatMap(g=>g.checks);
         data.scenes=data.task.reference_set.ids.map((ref,i)=>(i?ref+'--':'')+data.task.states[0].id);
@@ -45,7 +45,7 @@ const Demo = (() => {
       return {atom:v[2],chain:v[5],position:+v[8],protein:v[0]==='ATOM',xyz:v.slice(15,18).map(Number)};
     });
     if(!atoms.length||atoms.some(a=>!a.xyz.every(Number.isFinite)))throw Error('无法读取结构坐标。');
-    return {atoms,state:d.task.states[0].id,scene,reference_accession:ref,backend:s.key+' · 参考模型'};
+    return {atoms,state:d.task.states[0].id,scene,reference_accession:ref,backend:'esmfold2'};
   }
   function record(id){return JSON.parse(localStorage.getItem(prefix+id)||'null');}
   function read(id){
@@ -112,31 +112,39 @@ const Demo = (() => {
     Object.assign(result.brief,s.labels);
     return result;
   }
+  function catalog(s){
+    const d=info(s);
+    return [...new Map([...d.papers,...d.related,...s.supplements||[]].map(p=>[p.id,p])).values()];
+  }
+  const hasAllSources=s=>info(s).papers.every(p=>s.included?.includes(p.id));
   function literature(s,t) {
-    const catalog=info(s).papers;
-    const age=t-s.collect, elapsed=t-s.download;
-    const n=s.collect?Math.min(catalog.length,Math.floor(age/1.1)):0;
-    const count=s.choice?.length||0, done=Math.min(count,Math.floor((elapsed||0)/1.15));
-    const finished=age>=(catalog.length+1)*1.1;
+    const d=info(s),records=catalog(s),size=d.papers.length+d.related.length;
+    const age=t-s.collect,elapsed=t-s.download;
+    const n=s.collect?Math.max(0,Math.min(size,Math.floor(age/.55))):0;
+    const count=s.choice?.length||0,done=Math.min(count,Math.floor((elapsed||0)/.85));
+    const finished=s.collect&&age>=(size+1)*.55;
     const phase=!s.collect?'waiting':!finished?'selection':!s.download?'awaiting_download':
-      done<count?'download':elapsed<1.15*count+2?'reading':elapsed<1.15*count+3?'publish':'ready';
-    const collection_papers=catalog.slice(0,n).map((p,i)=>{
-      const index=s.choice?.indexOf(p.id);
-      return {...p,provisional:!finished&&i===n-1,download_selected:index!==-1,
-        ...(index>=0&&index<done?PaperLibrary.source(p):{})};
+      done<count?'download':elapsed<.85*count+2?'reading':elapsed<.85*count+3?'publish':'ready';
+    const collection_papers=records.flatMap((p,i)=>{
+      if(i>=n&&!p.manual)return [];
+      const index=s.choice?.indexOf(p.id)??-1;
+      const got=index>=0&&index<done;
+      const source=got||p.manual?PaperLibrary.source(p):{};
+      return [{...p,...source,provisional:!finished&&i===n-1&&!p.manual,
+        download_selected:index>=0||!!p.manual,download_status:got&&!source.asset?'missing':''}];
     });
     const papers=collection_papers.filter(p=>p.asset&&(!s.included||s.included.includes(p.id)));
+    const available=collection_papers.filter(p=>p.asset&&s.choice?.includes(p.id)).length;
     return {collection_papers,papers,collection:{batch:'1',phase,
-      search_progress:{complete:finished,found:n,selected:collection_papers.filter(p=>p.recommended&&!p.provisional).length},
-      download_progress:{total:count,processed:done,downloaded:done,failed:0,missing:0}},
-
-      literature:{evidence:info(s).evidence.filter(e=>papers.some(p=>p.id===e.paper_id))},
+      search_progress:{complete:!!finished,found:collection_papers.length,selected:collection_papers.filter(p=>p.recommended&&!p.provisional).length},
+      download_progress:{total:count,processed:done,downloaded:available,failed:0,missing:done-available}},
+      literature:{evidence:d.evidence.filter(e=>papers.some(p=>p.id===e.paper_id))},
       paper_selection:s.included?{paper_ids:s.included}:null,papers_ok:s.included?{at:s.papersAt}:null};
   }
 
   function sampleRules(s){
     const d=info(s);
-    if(s.included.length===d.papers.length)return d.rules;
+    if(hasAllSources(s))return d.rules;
     const cited=new Set(d.evidence.filter(e=>s.included.includes(e.paper_id)).map(e=>e.id));
     const trim=item=>({...item,evidence_ids:(item.evidence_ids||[]).filter(id=>cited.has(id))});
     return d.rules.map(g=>({...trim(g),checks:g.checks.map(trim).filter(c=>c.evidence_ids.length)})).filter(g=>g.checks.length);
@@ -163,8 +171,8 @@ const Demo = (() => {
       prediction:s.predict?{backend:s.backend,gpus:s.gpus}:null,progress:p,
       reference_preview:p.structure.complete?info(s).scenes:[],rule_draft:{phase:rulePhase},
       rules:rulePhase==='ready'?s.rules||sampleRules(s):[],rules_ok:s.scoreAt?{at:s.scoreAt}:null,
-      report:p.scores.complete===count?'report':null, demoRound:s.rounds.length,
-      demoUpdated:s.updated, demoMapped:s.mapped,modified:!!s.raw||!!s.rules||s.included?.length!==info(s).papers.length};
+      report:p.scores.complete===count?'report':null, demoRound:s.rounds.length,feedbackPending:!!s.pending,
+      demoUpdated:s.updated, demoMapped:s.mapped,modified:!!s.raw||!!s.rules||!hasAllSources(s)};
   }
   function telemetry(s,t,p){
     const gpus=[0,1,2,3].map(index=>{
@@ -188,7 +196,7 @@ const Demo = (() => {
   function matches(text,q){return !q||text.toLowerCase().includes(q.toLowerCase());}
 
   function rank(s,n=s.input.length){
-    const d=info(s),custom=s.raw||s.rules||s.included.length!==d.papers.length;
+    const d=info(s),custom=s.raw||s.rules||!hasAllSources(s);
     const active=s.rules||sampleRules(s),enabled=new Map(active.flatMap(g=>g.checks.filter(c=>c.enabled!==false).map(c=>[c.id,c])));
     const rows=[];
     for(let i=0;i<Math.min(n,s.raw?n:d.rows.length);i++){
@@ -281,19 +289,19 @@ const Demo = (() => {
     return ids.map(id=>'>'+id+'\n'+entries.get(id).seq+'\n').join('');
   }
   function report(s){
-    const catalog=info(s).papers,taskData=task(s,now()),rules=s.rules||sampleRules(s),rows=rank(s);
+    const sources=catalog(s),taskData=task(s,now()),rules=s.rules||sampleRules(s),rows=rank(s);
     return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+
       '<title>酶筛选 · 筛选报告</title><style>body{font:16px/1.7 system-ui;max-width:920px;margin:4% auto;padding:16px;color:#162c36}h2{color:#096d62}table{width:100%;border-collapse:collapse}th,td{text-align:left;border-bottom:1px solid #d8e2e9;padding:8px}small{color:#526875}</style>'+
       `<h1>${h(taskData.reference.protein_name_zh)} · 筛选报告</h1>
 
-      <p>${h(taskData.equation)} · ${h(s.members.join(' / '))}</p><p>${s.rules||s.raw||s.included.length!==catalog.length?'基于归档数据重排':'归档评分'} · ${h(s.key)} · 未执行新预测</p>
-      <h2>入选文献</h2>${catalog.filter(p=>s.included.includes(p.id)).map(p=>`<p>${external(p.title,publicationUrl(p))} · PDF 第 ${p.page} 页</p>`).join('')}
+      <p>${h(taskData.equation)} · ${h(s.members.join(' / '))}</p><p>${s.rules||s.raw||!hasAllSources(s)?'基于归档数据重排':'归档评分'} · ${h(s.key)} · 未执行新预测</p>
+      <h2>入选文献</h2>${sources.filter(p=>s.included.includes(p.id)).map(p=>`<p>${external(p.title,publicationUrl(p))}${p.page?' · PDF 第 '+h(p.page)+' 页':''}</p>`).join('')}
       <h2>机制规则</h2>${rules.map(g=>`<h3>${h(g.title)}</h3>${g.checks.map(c=>`<p>${h(c.description)} · ${c.enabled===false?'未启用':(100*c.weight).toFixed(2)+'%'}</p>`).join('')}`).join('')}
       <h2>候选排名</h2><table><tr><th>排名</th><th>蛋白 ID</th><th>排序分</th><th>原始分</th></tr>${rows.map(x=>`<tr><td>${x.rank}</td><td>${h(x.id)}</td><td>${x.score.toFixed(4)}</td><td>${x.native.toFixed(4)}</td></tr>`).join('')}</table>
       <h2>实验反馈</h2>${s.rounds.map((r,i)=>`<h3>第 ${i+1} 轮</h3>${r.ids.map((id,j)=>h(id)+' · '+h(r.values[j])+'%').join('<br>')}`).join('')||'暂无实验批次'}</html>`;
   }
   async function pack(s,a){
-    const catalog=info(s).papers,zip=new JSZip(), all=rank(s), scope=a.ids?new Set(a.ids):null;
+    const sources=catalog(s),zip=new JSZip(), all=rank(s), scope=a.ids?new Set(a.ids):null;
     const rows=scope?all.filter(x=>scope.has(x.id)):all.slice(0,a.top||all.length);
     if(!rows.length)throw Error('请先选择导出范围。');
 
@@ -305,7 +313,7 @@ const Demo = (() => {
     zip.file('input.fasta',s.raw||info(s).fasta);
     zip.file('report.html',report(s));
     zip.file('review.json',JSON.stringify({demo:true,scope:a,rules:s.rules||sampleRules(s),
-      papers:catalog.filter(p=>s.included.includes(p.id)),rounds:s.rounds},null,2));
+      papers:sources.filter(p=>s.included.includes(p.id)),rounds:s.rounds},null,2));
 
     for(const ref of s.members)zip.file('structures/'+ref+'.cif',await asset(s.key+'/'+ref+'.cif'));
     zip.file('structures/index.csv',csv([['id','reference_template'],...rows.map(x=>[x.id,x.reference_accession+'.cif'])]));
@@ -358,7 +366,6 @@ const Demo = (() => {
         return newRun({...a,key:match});
       }
       case 'completed':return newRun(a,a.step||'6');
-      case 'start_case':return newRun(a);
     }
     let s=read(a.run_id);
     const p=progress(s,t);
@@ -375,12 +382,21 @@ const Demo = (() => {
       case 'get_telemetry':return telemetry(s,t,p);
       case 'get_jobs':return jobs(s,a,t,p);
       case 'start_prediction':s.backend=a.backend;s.gpus=a.gpus;s.predict=t;break;
+      case 'supplement':{
+        const added={...a.paper,manual:true};
+        if(!s.supplements)s.supplements=[];
+        s.supplements=s.supplements.filter(x=>x.id!==added.id).concat(added);
+        break;
+      }
+      case 'review_downloads':
+        if(s.included)throw Error('已确认的证据保留在原任务中。');
+        s.choice=null;s.download=null;break;
       case 'confirm_literature_download':
         if(!a.paper_ids.length)throw Error('请先选择文献。');
         s.choice=a.paper_ids;s.download=t;break;
       case 'confirm_papers':
         if(literature(s,t).collection.phase!=='ready')throw Error('请等待全文阅读完成。');
-        s.included=a.paper_ids.filter(x=>s.choice.includes(x));if(s.included.length&&!sampleRules(s).length)throw Error('所选论文没有关联细则，请增加规则来源文献。');s.papersAt=t;
+        s.included=literature(s,t).papers.map(p=>p.id).filter(x=>a.paper_ids.includes(x));if(s.included.length&&!sampleRules(s).length)throw Error('所选文献尚无关联细则，请至少选择一篇带有规则证据的文献。');s.papersAt=t;
         if(!s.included.length)throw Error('请选择已下载的文献。');
         break;
 

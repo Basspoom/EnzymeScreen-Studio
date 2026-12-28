@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>酶筛选</title>
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="app.css?v=4">
+  <link rel="stylesheet" href="app.css?v=5">
   <link rel="stylesheet" href="vendor/structure-viewer.css">
-  <link rel="stylesheet" href="studio.css?v=4">
+  <link rel="stylesheet" href="studio.css?v=5">
 </head>
 <body>
   <input type="file" id="paperFiles" hidden multiple accept=".zip,.pdf">
@@ -36,6 +36,14 @@
       <main id="content" tabindex="-1"><p class="muted">正在加载任务…</p></main>
     </div>
   </div>
+  <dialog id="paperAdd" aria-labelledby="paperAddTitle">
+    <header class="dialog-head"><h3 id="paperAddTitle">补充文献</h3><button type="button" class="ghost" data-action="paper-cancel">关闭</button></header>
+    <div class="supplement-body stack">
+      <form id="findPaper"><label>DOI 或文献标题<input name="q" type="search" maxlength="600" placeholder="输入 DOI、标题或关键词" required></label><button type="submit">检索</button></form>
+      <div id="supplementMatches" class="stack" aria-live="polite"></div>
+      <div class="row between"><span>本机全文</span><button class="ghost" type="button" data-action="paper-new-file">上传 PDF</button></div>
+    </div>
+  </dialog>
   <dialog id="downloadSetup" aria-labelledby="downloadSetupTitle"><header class="dialog-head"><h3 id="downloadSetupTitle">文献下载工具配置</h3><button type="button" class="ghost" data-action="download-setup-close">关闭</button></header><div id="downloadSetupBody" class="stack"></div></dialog>
   <dialog id="taskTrash" aria-labelledby="trashTitle"><header class="dialog-head"><h3 id="trashTitle">任务回收站</h3><button type="button" class="ghost" data-action="trash-close">关闭</button></header><div id="trashItems" class="stack"></div></dialog>
   <section id="paperDock" class="paper-dock" hidden aria-label="本地全文阅读区">
@@ -57,11 +65,11 @@
     <div id="readerText" class="reader-text" hidden></div>
   </dialog>
   <script src="vendor/3Dmol-min.js" defer></script>
-  <script src="viewer.js?v=4" defer></script>
+  <script src="viewer.js?v=5" defer></script>
   <script src="vendor/jszip.min.js" defer></script>
-  <script src="demo.js?v=4" defer></script>
-  <script src="experiment.js?v=4" defer></script>
-  <script src="studio.js?v=4" defer></script>
-  <script src="app.js?v=4" defer></script>
+  <script src="demo.js?v=5" defer></script>
+  <script src="experiment.js?v=5" defer></script>
+  <script src="studio.js?v=5" defer></script>
+  <script src="app.js?v=5" defer></script>
 </body>
 </html>

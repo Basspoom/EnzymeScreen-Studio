@@ -36,7 +36,7 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
     await p.waitForSelector('#scene.spinning canvas');
     await checkWidth();
     assert.equal(await p.locator('.dataset').count(),4);
-    assert.deepEqual(await p.locator('.primary-choice button').allTextContents().then(a=>a.map(x=>x.trim())),['开始运行','查看输入','查看结果']);
+    assert.deepEqual(await p.locator('.primary-choice button').allTextContents().then(a=>a.map(x=>x.trim())),['查看输入']);
     const box=await p.locator('#molecule').boundingBox();
     await p.mouse.move(box.x+box.width/2,box.y+box.height/2);
     await p.mouse.down();
@@ -47,18 +47,38 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
     await p.waitForSelector('#scene.spinning');
     for(const [key,expected] of Object.entries(cases)){
       await click('dataset',key);
-      await p.waitForSelector('#scene.spinning:not(.loading) canvas');
       await checkCopy();
-      await click('custom');
       await p.waitForSelector('.substrate-match');
       assert.equal(await p.locator('#scene').count(),0);
+      assert.equal(await p.evaluate(()=>run),null);
+      assert.equal(await p.locator('#createForm').getAttribute('data-state'),'waiting');
       assert.equal(await p.locator('#fastaName').innerText(),key+'-candidates.fasta');
       const refs=require('./demo/'+key+'/task.json').task.reference_set.ids;
       assert.deepEqual(await p.evaluate(async()=>document.querySelector('[name=referenceFile]')?
         (await document.querySelector('[name=referenceFile]').files[0].text()).split('\n'):[document.querySelector('[name=accession]').value]),refs);
       await checkWidth();
+      await p.locator('#createForm button[type=submit]').click();
+      await p.waitForSelector('.brief-loading[data-state=active]');
+      assert.equal(await p.locator('.entry-page').count(),0);
+      await p.waitForSelector('.entry-reaction[data-state=done] .compound-drawing');
+      assert.equal(await p.evaluate(()=>run.key),key);
+      assert.equal(await p.locator('.compound-plus').count(),key==='AroQ'?0:3);
+      if(key==='C4'){
+        for(const width of [390,1440]){
+          await p.setViewportSize({width,height:900});
+          assert(await p.evaluate(()=>[...document.querySelectorAll('.compound-plus')].every(sign=>{
+            const current=sign.closest('figure'),prev=current.previousElementSibling;
+            const b=sign.getBoundingClientRect(),now=current.getBoundingClientRect(),before=prev.getBoundingClientRect();
+            const vertical=now.top>before.bottom;
+            const x=vertical?now.left+now.width/2:(before.right+now.left)/2;
+            const img=current.querySelector('img').getBoundingClientRect();
+            const y=vertical?(before.bottom+now.top)/2:img.top+img.height/2;
+            return Math.abs(x-b.x-b.width/2)<1&&Math.abs(y-b.y-b.height/2)<1;
+          })));
+        }
+      }
       await p.goBack();
-      await p.waitForSelector('.dataset[aria-pressed=true][data-id="'+key+'"]');
+      await p.waitForSelector('.substrate-match');
       await click('results');
       await p.waitForSelector('#reportScores .hist');
       await checkCopy();
@@ -69,7 +89,13 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
       assert.deepEqual(await p.evaluate(()=>[run.count,Demo.rank(Demo.read(selected)).length,run.papers.length,
         run.rules.length,run.rules.flatMap(g=>g.checks).length]),expected);
       for(const ref of scenes){
-        await p.selectOption('[name=referenceState]',ref);
+        if(scenes.length>1)await p.selectOption('[name=referenceState]',ref);
+        await p.waitForFunction(scene=>{
+          const path=Demo.path(run.key,referenceScene(scene).accession);
+          return viewer?.model&&viewer.url===path&&viewer.ligands.length>0&&
+            document.querySelector('#coverRef')?.textContent===referenceScene(scene).accession&&
+            document.querySelector('#referenceDownload')?.getAttribute('href')===path;
+        },ref);
         await p.waitForFunction(id=>referenceState===id&&referenceCache[id],ref);
         const [active,visible]=await p.evaluate(()=>{
           const checks=referenceGroups(referenceCache[referenceState]).flatMap(g=>g.checks);
@@ -81,7 +107,7 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
       }
       await click('view-check');
       await p.waitForFunction(()=>displaySelection.size>0);
-      assert.equal(await p.inputValue("#refState"),scenes.at(-1));
+      assert.equal(await p.evaluate(()=>referenceState),scenes.at(-1));
       if(key==='C2'){
         await click('locate-evidence');
         await p.frameLocator('#pdf').locator('.page[data-loaded=true] canvas').first().waitFor();
@@ -135,16 +161,12 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
       await checkCopy();
       await click('examples');
     }
-    await click('start-case');
-    await p.waitForSelector('.cover #molecule canvas');
-    await p.waitForFunction(()=>run?.key==='AroQ'&&!run.task_ok);
     await p.locator('#goHome').click();
     await p.waitForSelector('#createForm');
     assert.equal(await p.locator('#scene,canvas').count(),0);
     await click('examples');
     await click('dataset','C2');
-    await click('custom');
-    await p.waitForFunction(()=>document.querySelector('[name=fasta]').files.length);
+    await p.waitForSelector('.substrate-match');
     await p.locator('#createForm button[type=submit]').click();
     await p.waitForFunction(()=>run?.key==='C2'&&run.count===1561);
     await click('confirm-task');
@@ -152,6 +174,32 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
     await p.waitForSelector('select[name=backend]');
     assert.equal(await p.inputValue('select[name=backend]'),'bioofold2');
     assert(await p.locator('select[name=backend] option[value=esmfold2]').count());
+    await click('step','2A');
+    await p.waitForSelector('input[name=downloadPaper]');
+    assert.equal(await p.locator('.lit-card').count(),10);
+    assert.equal(await p.locator('[name=downloadPaper]:checked').count(),4);
+    await click('download-choice','none');
+    assert(await p.locator('[data-action=confirm-download]').isDisabled());
+    await click('download-choice','recommended');
+    await p.locator('[name=downloadPaper]').nth(1).uncheck();
+    await click('confirm-download');
+    await p.waitForSelector('[data-action=confirm-papers]:enabled');
+    assert.equal(await p.locator('[name=rulePaper]:checked').count(),3);
+    await click('review-downloads');
+    assert.equal(await p.locator('[name=downloadPaper]:checked').count(),3);
+    await click('paper-add');
+    await p.fill('#findPaper input','10.1371/journal.pone.0069125');
+    await p.locator('#findPaper button').click();
+    await click('paper-include','0');
+    await p.frameLocator('#paperFrames iframe:not([hidden])').locator('.page[data-loaded=true] canvas').first().waitFor();
+    await click('paper-close');
+    const sharedId=await p.evaluate(()=>paperCatalog().find(p=>p.doi==='10.1002/pro.70402').id);
+    p.once('dialog',dialog=>dialog.accept());
+    const [upload]=await Promise.all([p.waitForEvent('filechooser'),click('paper-upload',sharedId)]);
+    await upload.setFiles(require.resolve('./demo/articles/PMC12720421.pdf'));
+    await p.frameLocator('#paperFrames iframe:not([hidden])').locator('.page[data-loaded=true] canvas').first().waitFor();
+    assert(await p.evaluate(id=>paperById(id).local_url.startsWith('blob:'),sharedId));
+    await click('paper-close');
     await checkCopy();
     assert.deepEqual(errors,[]);
     console.log('All four case previews passed.');

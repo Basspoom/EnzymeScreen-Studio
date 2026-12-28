@@ -619,11 +619,24 @@ progress.is-active::-moz-progress-bar { background:repeating-linear-gradient(110
 .entry-heading .tag { font-size:var(--text-small); }
 .chemical-arrow span { font:var(--text-small)/1.4 var(--mono); }
 .chemical-flow { align-items:stretch; }
-.compound-line { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:14px 12px;align-content:start; }
-.compound-line>.compound-figure { grid-row:span 2;grid-template-rows:subgrid;gap:8px; }
-.compound-visual { display:grid;grid-template-columns:16px minmax(0,1fr);gap:6px;align-items:center;min-width:0;min-height:120px; }
-.compound-plus { align-self:center;line-height:1;text-align:center; }
-.compound-figure figcaption { min-height:0;align-content:start;padding:0 0 8px 22px; }
+.compound-line { --plus-gap:clamp(20px,2.6cqi,36px);display:grid;grid-template-columns:repeat(var(--count),minmax(0,1fr));gap:var(--plus-gap);place-items:stretch;align-content:start; }
+.compound-visual { position:relative;display:grid;align-items:center;min-width:0; }
+.compound-drawing { aspect-ratio:auto;height:clamp(104px,19cqi,200px);min-height:0; }
+.compound-plus { position:absolute;left:calc(var(--plus-gap) / -2);top:50%;transform:translate(-50%,-50%);font:500 1.3rem/1 system-ui;color:#48658f; }
+.compound-figure figcaption { align-content:start;padding:0;text-align:center; }
+.chemical-side { align-content:start; }
+@container reaction (max-width:850px) {
+  .chemical-flow { grid-template-columns:minmax(0,1fr);gap:14px; }
+  .chemical-arrow { display:flex;align-items:center;gap:18px; }
+  .chemical-arrow b { transform:rotate(90deg); }
+}
+@container reaction (max-width:405px) {
+  .compound-line { grid-template-columns:1fr;--plus-gap:28px; }
+  .compound-figure { position:relative;grid-template-columns:38% minmax(0,1fr);align-items:center;gap:12px; }
+  .compound-visual { position:static; }
+  .compound-plus { top:calc(var(--plus-gap) / -2);left:50%; }
+  .compound-figure figcaption {text-align:left}
+}
 .entry-profile { --reference-height:clamp(620px,82dvh,860px);align-items:start; }
 #proteinInfo { height:var(--reference-height);min-height:0; }
 #proteinInfo>.entry-info { height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable; }

@@ -57,11 +57,16 @@
         host.querySelector('[data-all]').hidden=true;
         const options=document.createElement('details');
         options.className='ev-display-options';
-        options.innerHTML='<summary>结构显示设置</summary>';
+        options.innerHTML='<summary>显示设置</summary>';
         host.querySelector('.ev-viewport').before(options);
-        options.append(host.querySelector('.ev-options'),host.querySelector('.ev-label-tools'),host.querySelector('.ev-legend'));
+        options.append(host.querySelector('.ev-annotations'),host.querySelector('.ev-options'),host.querySelector('.ev-label-tools'),host.querySelector('.ev-legend'));
         const tools=options.querySelector('.ev-label-tools');
-        tools.append(host.querySelector('[data-reset]'),host.querySelector('[data-export]'));
+        tools.append(host.querySelector('[data-drag-zoom]'),host.querySelector('[data-export]'));
+        const views=host.querySelector('.ev-tools');
+        views.classList.add('ev-views');
+        host.querySelector('[data-reset]').textContent='重置';
+        host.querySelector('[data-whole]').textContent='整体';
+        host.querySelector('[data-pocket]').textContent='结合口袋';
       }
       if (mode !== 'rules') {
         for (const selector of ['[data-all]', '[data-focus]', '.ev-annotations', '.ev-label-tools']) {
@@ -223,7 +228,8 @@
         this.draw();
         this.zoom([]);
         this.fullView = this.viewer.getView();
-        if (this.highlights.length) this.zoom(this.highlights, .62);
+        if(this.mode==='rules'&&this.ligands.length)this.zoom(unique([...this.highlights,...this.ligands]),.7);
+        else if(this.highlights.length)this.zoom(this.highlights,.62);
         this.describe();
       } catch (e) {
         if (controller.signal.aborted) return;

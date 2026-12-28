@@ -117,7 +117,7 @@ const Experiments=(()=>{
     document.querySelectorAll('[data-result]').forEach((td,i)=>td.innerHTML=valid(p.values[i])?tag('已录入'):tag('待实验','neutral'));
   }
   function store(s){
-    s.updated=Demo.now();Demo.save(s);run.demoUpdated=s.updated;run.demoRound=s.rounds.length;
+    s.updated=Demo.now();Demo.save(s);run.demoUpdated=s.updated;run.demoRound=s.rounds.length;run.feedbackPending=!!s.pending;
   }
   function redraw(s){store(s);render();}
   function animate(){
