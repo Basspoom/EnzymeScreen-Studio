@@ -117,7 +117,7 @@
   #createForm .substrate-fields button {padding-inline:.6rem}
   #createForm button[type=submit] {padding-inline:1rem}
 }
-.gallery {display:grid;gap:18px}
+.gallery {display:grid;gap:18px;width:min(100%,clamp(64rem,88vw,104rem));margin-inline:auto}
 .dataset-line,.dataset-foot,.scene-ref,.eyeline {display:flex;align-items:center}
 .dataset-foot {justify-content:space-between}
 .dataset-list {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem}
@@ -417,7 +417,6 @@
 .studio .hist-scale,.studio .axis {font-variant-numeric:tabular-nums}
 .studio .ranking-table .pin-score small {font-size:max(12px,.78rem);white-space:nowrap}
 .studio .lit-card footer .paper-links {display:inline-flex;align-items:center;gap:.8rem;margin-inline-start:auto;white-space:nowrap}
-.studio .paper-links a {font-weight:550;text-underline-offset:3px}
 .studio .lit-card details p {overflow-wrap:anywhere}
 @media(max-width:620px) {
   .studio .paper-dock .dialog-head {padding:8px;gap:6px}

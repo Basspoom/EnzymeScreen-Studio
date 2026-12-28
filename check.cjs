@@ -28,6 +28,8 @@ const cases = {NIT:[133,133,8,10,70], AmDH:[73,73,10,12,61], GH1:[102,102,5,9,50
         assert(await p.evaluate(()=>{
           const left=sel=>document.querySelector(sel).getBoundingClientRect().left;
           const edge=left('.brand');
+          const panel=document.querySelector('.showcase')?.getBoundingClientRect();
+          if(panel&&(Math.abs(panel.left-(innerWidth-panel.right))>=1 || (innerWidth>=1280&&panel.left<innerWidth*.05)))return false;
           return edge<=22 && Math.abs(edge-left(document.documentElement.classList.contains('creating')?'.workspace':'.rail'))<1;
         }),'misaligned navigation at '+width);
       }
@@ -163,11 +165,10 @@ const cases = {NIT:[133,133,8,10,70], AmDH:[73,73,10,12,61], GH1:[102,102,5,9,50
       if(key!=='GH1')await click('step','2A');
       await p.waitForSelector('.lit-card');
       assert.equal(await p.locator('.lit-card').count(),{NIT:14,AmDH:14,GH1:9,IRED:8}[key]);
-      assert.equal(await p.locator('.paper-links [data-action=read-pdf]').count(),{NIT:6,AmDH:10,GH1:4,IRED:7}[key]);
-      assert.equal(await p.locator('.lit-card:not(:has(.paper-links :is(a,button)))').count(),0);
-      assert.equal(await p.locator('.lit-card:has(.paper-choice:checked) .paper-links [data-action=read-pdf]').count(),
-        {NIT:6,AmDH:8,GH1:4,IRED:4}[key]);
-      assert.doesNotMatch(await p.locator('body').innerText(),/打开本机|导入本机/);
+      const readers=p.locator('.lit-card [data-action=read-pdf]');
+      assert.deepEqual(await readers.allTextContents(),Array({NIT:6,AmDH:8,GH1:4,IRED:4}[key]).fill('阅读PDF'));
+      assert.equal(await p.locator('.lit-card:has(.paper-choice:not(:checked)) [data-action=read-pdf],.lit-card footer a').count(),0);
+      assert.doesNotMatch(await p.locator('body').innerText(),/打开本机|导入本机|在线阅读|在线原文/);
       if(key==='NIT'){
         await checkWidth(true);
         const preview=await p.evaluate(()=>paperViewerUrl(paperById('NIT_P1')));
@@ -234,7 +235,13 @@ const cases = {NIT:[133,133,8,10,70], AmDH:[73,73,10,12,61], GH1:[102,102,5,9,50
     assert.equal(await p.inputValue('select[name=backend]'),'bioofold2');
     assert(await p.locator('select[name=backend] option[value=esmfold2]').count());
     await click('step','2A');
+    const readButtons=p.locator('.lit-card [data-action=read-pdf]');
+    await p.waitForSelector('.lit-card');
+    assert.equal(await readButtons.count(),0);
     await p.waitForSelector('input[name=downloadPaper]');
+    assert.equal(await readButtons.count(),0);
+    assert.equal(await p.locator('.lit-card footer a').count(),0);
+    assert(await p.evaluate(()=>PaperLibrary.forReader(paperById('NIT_P6')).then(()=>false,()=>true)));
     assert.equal(await p.locator('.lit-card').count(),14);
     assert.equal(await p.locator('[name=downloadPaper]:checked').count(),8);
     await click('download-choice','none');
@@ -242,16 +249,29 @@ const cases = {NIT:[133,133,8,10,70], AmDH:[73,73,10,12,61], GH1:[102,102,5,9,50
     await click('download-choice','recommended');
     await p.locator('[name=downloadPaper]').nth(1).uncheck();
     await click('confirm-download');
+    await p.waitForSelector('[data-action=read-pdf][data-id=NIT_P1]');
+    assert.equal(await p.locator('[data-action=read-pdf][data-id=NIT_P7]').count(),0);
     await p.waitForSelector('[data-action=confirm-papers]:enabled');
+    assert.equal(await readButtons.count(),5);
+    assert.equal(await p.locator('[data-action=read-pdf][data-id=NIT_P2]').count(),0);
     assert.equal(await p.locator('[name=rulePaper]:checked').count(),7);
     await click('review-downloads');
     assert.equal(await p.locator('[name=downloadPaper]:checked').count(),7);
     await click('paper-add');
     await p.fill('#findPaper input','10.3390/molecules24234232');
     await p.locator('#findPaper button').click();
+    await p.waitForSelector('[data-action=paper-include]');
+    assert.equal(await p.locator('#supplementMatches button').first().textContent(),'下载');
+    assert.equal(await p.locator('#supplementMatches a').count(),0);
     await click('paper-include','0');
+    await p.waitForSelector('[data-action=read-pdf][data-id=NIT_P6]');
+    assert.equal(await p.locator('#paperFrames iframe:not([hidden])').count(),0);
+    await click('read-pdf','NIT_P6');
     await p.frameLocator('#paperFrames iframe:not([hidden])').locator('.page[data-loaded=true] canvas').first().waitFor();
     await click('paper-close');
+    await click('download-paper','NIT_P7');
+    await p.waitForSelector('[data-action=read-pdf][data-id=NIT_P7]');
+    assert.equal(await readButtons.count(),2);
     const sharedId='NIT_P6';
     await click('paper-add');
     const [upload]=await Promise.all([p.waitForEvent('filechooser'),click('paper-new-file')]);

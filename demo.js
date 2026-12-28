@@ -126,23 +126,26 @@ const Demo = (() => {
     const d=info(s),records=catalog(s),size=d.papers.length+d.related.length;
     const age=t-s.collect,elapsed=t-s.download;
     const n=s.collect?Math.max(0,Math.min(size,Math.floor(age/.55))):0;
-    const count=s.choice?.length||0,done=Math.min(count,Math.floor((elapsed||0)/.85));
+    const seconds=.85,count=s.choice?.length||0,done=s.download?Math.min(count,Math.floor(elapsed/seconds)):0;
     const finished=s.collect&&age>=(size+1)*.55;
     const phase=!s.collect?'waiting':!finished?'selection':!s.download?'awaiting_download':
-      done<count?'download':elapsed<.85*count+2?'reading':elapsed<.85*count+3?'publish':'ready';
+      done<count?'download':elapsed<seconds*count+2?'reading':elapsed<seconds*count+3?'publish':'ready';
     const collection_papers=records.flatMap((p,i)=>{
       if(i>=n&&!p.manual)return [];
-      const index=s.choice?.indexOf(p.id)??-1;
-      const got=index>=0&&index<done;
-      const source=got||p.manual?PaperLibrary.source(p):{};
-      return [{...p,...source,provisional:!finished&&i===n-1&&!p.manual,
-        download_selected:index>=0||!!p.manual,download_status:got&&!source.asset?'missing':''}];
+      const index=s.choice?.indexOf(p.id)??-1,started=s.singleDownloads?.[p.id];
+      const complete=(index>=0&&index<done)||(started?t-started>=seconds:p.manual);
+      const pending=!!started||phase==='download'&&index===done;
+      const file=complete?PaperLibrary.source(p):{download_status:pending?'downloading':''};
+      return [{...p,...file,provisional:!finished&&i===n-1&&!p.manual,
+        download_selected:index>=0||!!started||!!p.manual}];
     });
     const papers=collection_papers.filter(p=>p.asset&&(!s.included||s.included.includes(p.id)));
-    const available=collection_papers.filter(p=>p.asset&&s.choice?.includes(p.id)).length;
+    const requests=collection_papers.filter(p=>p.download_selected);
+    const processed=requests.filter(p=>p.download_status&&p.download_status!=='downloading').length;
+    const downloaded=requests.filter(PaperLibrary.readable).length;
     return {collection_papers,papers,collection:{batch:'1',phase,
       search_progress:{complete:!!finished,found:collection_papers.length,selected:collection_papers.filter(p=>p.recommended&&!p.provisional).length},
-      download_progress:{total:count,processed:done,downloaded:available,failed:0,missing:done-available}},
+      download_progress:{total:requests.length,processed,downloaded,missing:processed-downloaded}},
       literature:{evidence:d.evidence.filter(e=>papers.some(p=>p.id===e.paper_id))},
       paper_selection:s.included?{paper_ids:s.included}:null,papers_ok:s.included?{at:s.papersAt}:null};
   }
@@ -393,12 +396,13 @@ const Demo = (() => {
       case 'get_telemetry':return telemetry(s,t,p);
       case 'get_jobs':return jobs(s,a,t,p);
       case 'start_prediction':s.backend=a.backend;s.gpus=a.gpus;s.predict=t;break;
-      case 'supplement':{
-        const added={...a.paper,manual:true};
-        if(!s.supplements)s.supplements=[];
-        s.supplements=s.supplements.filter(x=>x.id!==added.id).concat(added);
+      case 'supplement':
+        if(a.paper){
+          const added={...a.paper,manual:true};
+          s.supplements=(s.supplements||[]).filter(x=>x.id!==added.id).concat(added);
+        }
+        if(a.downloadId)(s.singleDownloads??={})[a.downloadId]=t;
         break;
-      }
       case 'review_downloads':
         if(s.included)throw Error('已确认的证据保留在原任务中。');
         s.choice=null;s.download=null;break;

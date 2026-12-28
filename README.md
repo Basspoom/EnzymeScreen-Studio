@@ -32,16 +32,16 @@
 
 ## 文献审核与补充
 
-四个案例共 45 条真实题录，27 篇推荐文献中有 22 篇可在页面内阅读 PDF。可先读原文、调整下载名单，再选择用于规则审核的文献。
+四个案例共 45 条真实题录，27 篇推荐文献中有 22 篇可在页面内阅读 PDF。检索后可逐篇下载，或勾选后批量下载。每篇下载完成后才会显示「阅读PDF」。仅有题录的条目不提供阅读按钮。
 
-| 案例 | 可在页内阅读的推荐文献 | 仍需前往来源 |
+| 案例 | 可在页内阅读的推荐文献 | 仅题录 |
 | --- | ---: | --- |
 | [NIT](https://basspoom.github.io/EnzymeScreen-Studio/?case=NIT&view=papers) | 6 / 8 | NIT_P3、NIT_P4 |
 | [AmDH](https://basspoom.github.io/EnzymeScreen-Studio/?case=AmDH&view=papers) | 8 / 10 | AmDH_P1、AmDH_P5 |
 | [GH1](https://basspoom.github.io/EnzymeScreen-Studio/?case=GH1&view=papers) | 4 / 5 | GH1_P5 |
 | [IRED](https://basspoom.github.io/EnzymeScreen-Studio/?case=IRED&view=papers) | 4 / 4 | 无 |
 
-全部题录中，[15 份原件随站点发布](demo/articles/README.md)，2 篇由浏览器直接从曼彻斯特大学加载，10 篇通过 Google 文档查看器嵌入公开 PDF。另有 6 篇保留在线原文入口，12 篇提供出版页。外部预览依赖来源站点和阅读服务的可用性。点击阅读时仅加载对应的公开链接，已导入的文件优先在浏览器内打开。
+全部题录中，[15 份原件随站点发布](demo/articles/README.md)，2 篇由浏览器直接从曼彻斯特大学加载，10 篇通过 Google 文档查看器嵌入公开 PDF。其余 18 篇在文献列表中仅展示题录。外部预览依赖来源站点和阅读服务的可用性。页面模拟下载进度，实际原件在点击阅读或导出文献包时加载，已导入的文件优先在浏览器内打开。
 
 「下载所选文献包」会将题录、来源链接和浏览器能获取并核验的原件打包。解压后打开 `index.html` 即可查阅。「补充文献」支持按 DOI 或标题检索四组归档、上传 PDF 或导入文献包。上传的文件只保存在当前浏览器中，补充记录随任务保存。补充文献不会自动生成已验证的规则。
 
