@@ -31,11 +31,14 @@ const cases = {NIT:[133,133,8,10,70], AmDH:[73,73,10,12,61], GH1:[102,102,5,9,50
     await p.waitForSelector('#createForm');
     assert.equal(await p.locator('#scene,.dataset,canvas').count(),0);
     assert.equal(await p.inputValue('[name=ec]'),'');
+    await p.waitForFunction(()=>document.querySelector('.studio-signature img')?.naturalWidth>0);
+    assert(await p.locator('.studio-signature').isVisible());
     await checkWidth();
     await click('examples');
     await p.waitForSelector('#scene.spinning canvas');
     await checkWidth();
     assert.equal(await p.locator('.dataset').count(),4);
+    assert(await p.locator('.studio-signature').isVisible());
     assert.deepEqual(await p.locator('.dataset').evaluateAll(all=>all.map(n=>n.dataset.id)),Object.keys(cases));
     assert.deepEqual(await p.locator('.primary-choice button').allTextContents().then(a=>a.map(x=>x.trim())),['查看输入']);
     const box=await p.locator('#molecule').boundingBox();
@@ -89,6 +92,22 @@ const cases = {NIT:[133,133,8,10,70], AmDH:[73,73,10,12,61], GH1:[102,102,5,9,50
       await p.waitForSelector('.substrate-match');
       await click('results');
       await p.waitForSelector('#reportScores .hist');
+      await p.waitForFunction(()=>document.querySelector('.report-heading img')?.naturalWidth>0);
+      assert(await p.locator('.rail-signature').isVisible());
+      assert(await p.locator('.studio-signature').isHidden());
+      if(key==='NIT'){
+        await p.locator('#exportForm button[type=submit]').click();
+        await p.waitForSelector('.export-receipt a[download]');
+        assert(await p.evaluate(async()=>{
+          const read=selector=>fetch(document.querySelector(selector).href);
+          const standalone=await (await read('#reportScores a[target=_blank]')).text();
+          const zip=await JSZip.loadAsync(await (await read('.export-receipt a[download]')).arrayBuffer());
+          const packed=await zip.file('report.html').async('string');
+          const logo=new DOMParser().parseFromString(packed,'text/html').querySelector('header img');
+          return standalone===packed&&logo?.src.startsWith('data:image/svg+xml;base64,')&&
+            atob(logo.src.split(',')[1])===await (await fetch(document.querySelector('.report-heading img').src)).text();
+        }),'Standalone and zipped reports should embed the same logo as the preview');
+      }
       await checkCopy();
       assert.equal(await p.evaluate(()=>run.key),key);
       await click('step','3');

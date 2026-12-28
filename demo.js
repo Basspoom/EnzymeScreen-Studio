@@ -22,12 +22,14 @@ const Demo = (() => {
     return response.text();
   }
 
+  // The standalone report also travels inside ZIP files, without a base URL.
+  const reportLogo=asset('brand/hidim-bio.svg').then(svg=>'data:image/svg+xml;base64,'+btoa(svg)).catch(()=>'');
   async function load(k){
     await PaperLibrary.ready;
     if(!Object.hasOwn(cases,k))throw Error('无效的数据集。');
-    if(!inflight.has(k))inflight.set(k,Promise.all(['task.json','ranking.json','candidates.fasta','related.json'].map(n=>asset(k+'/'+n)))
-      .then(([task,ranked,fasta,related])=>{
-        const data={related:JSON.parse(related),...JSON.parse(task),...JSON.parse(ranked),fasta,input:parseFasta(fasta)};
+    if(!inflight.has(k))inflight.set(k,Promise.all([...['task.json','ranking.json','candidates.fasta','related.json'].map(n=>asset(k+'/'+n)),reportLogo])
+      .then(([task,ranked,fasta,related,logo])=>{
+        const data={logo,related:JSON.parse(related),...JSON.parse(task),...JSON.parse(ranked),fasta,input:parseFasta(fasta)};
         if(data.rows.length+data.failed.length!==data.input.length)throw Error('候选与归档排名数量不一致。');
         data.items=data.rules.flatMap(g=>g.checks);
         data.scenes=data.task.states.map(state=>state.id);
@@ -292,10 +294,10 @@ const Demo = (() => {
   function report(s){
     const sources=catalog(s),taskData=task(s,now()),rules=s.rules||sampleRules(s),rows=rank(s);
     return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+
-      '<title>酶筛选 · 筛选报告</title><style>body{font:16px/1.7 system-ui;max-width:920px;margin:4% auto;padding:16px;color:#162c36}h2{color:#096d62}table{width:100%;border-collapse:collapse}th,td{text-align:left;border-bottom:1px solid #d8e2e9;padding:8px}small{color:#526875}</style>'+
-      `<h1>${h(taskData.reference.protein_name_zh)} · 筛选报告</h1>
-
-      <p>${h(taskData.equation)} · ${h(s.members.join(' / '))}</p><p>${s.rules||s.raw||!hasAllSources(s)?'基于归档数据重排':'归档评分'} · ${h(s.key)} · 未执行新预测</p>
+      '<title>酶筛选 · 筛选报告</title><style>body{font:16px/1.7 system-ui;max-width:920px;margin:4% auto;padding:16px;color:#162c36}h2{color:#096d62}table{width:100%;border-collapse:collapse}th,td{text-align:left;border-bottom:1px solid #d8e2e9;padding:8px}small{color:#526875}header{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem}header img{width:clamp(72px,15%,112px);height:auto;flex:none}h1{font-size:clamp(1.25rem,4vw,2rem);line-height:1.35;margin:0}p,td{overflow-wrap:anywhere}</style>'+
+      `<header><div><h1>${h(taskData.reference.protein_name_zh)} · 筛选报告</h1>
+      <p>${h(taskData.equation)} · ${h(s.members.join(' / '))}</p></div>
+      ${info(s).logo?'<img src="'+info(s).logo+'" alt="塰维生物">':''}</header><p>${s.rules||s.raw||!hasAllSources(s)?'基于归档数据重排':'归档评分'} · ${h(s.key)} · 未执行新预测</p>
       <h2>入选文献</h2>${sources.filter(p=>s.included.includes(p.id)).map(p=>`<p>${external(p.title,publicationUrl(p))}${p.page?' · PDF 第 '+h(p.page)+' 页':''}</p>`).join('')}
       <h2>机制规则</h2>${rules.map(g=>`<h3>${h(g.title)}</h3>${g.checks.map(c=>`<p>${h(c.description)} · ${c.enabled===false?'未启用':(100*c.weight).toFixed(2)+'%'}</p>`).join('')}`).join('')}
       <h2>候选排名</h2><table><tr><th>排名</th><th>蛋白 ID</th><th>排序分</th><th>原始分</th></tr>${rows.map(x=>`<tr><td>${x.rank}</td><td>${h(x.id)}</td><td>${x.score.toFixed(4)}</td><td>${x.native.toFixed(4)}</td></tr>`).join('')}</table>

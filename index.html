@@ -7,7 +7,7 @@
   <link rel="icon" href="mark.svg?v=6">
   <link rel="stylesheet" href="app.css?v=6">
   <link rel="stylesheet" href="vendor/structure-viewer.css">
-  <link rel="stylesheet" href="studio.css?v=6">
+  <link rel="stylesheet" href="studio.css?v=7">
 </head>
 <body>
   <input type="file" id="paperFiles" hidden multiple accept=".zip,.pdf">
@@ -29,6 +29,7 @@
       <button id="flowToggle" class="ghost" type="button" aria-controls="steps runContext" aria-expanded="false">任务流程</button>
       <div id="runContext" class="run-context"></div>
       <nav id="steps" aria-label="筛选流程"></nav>
+      <div class="rail-signature"><img src="demo/brand/hidim.svg" alt="">塰维生物</div>
     </aside>
     <div class="splitter shell-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="任务导航宽度" aria-controls="steps" data-split="rail" title="拖动调整导航宽度，双击恢复默认"></div>
     <div class="workspace">
@@ -36,6 +37,9 @@
       <main id="content" tabindex="-1"><p class="muted">正在加载任务…</p></main>
     </div>
   </div>
+  <footer class="studio-signature">
+    <img src="demo/brand/hidim.svg" alt=""><span lang="en">Powered by</span><strong>塰维生物</strong>
+  </footer>
   <dialog id="paperAdd" aria-labelledby="paperAddTitle">
     <header class="dialog-head"><h3 id="paperAddTitle">补充文献</h3><button type="button" class="ghost" data-action="paper-cancel">关闭</button></header>
     <div class="supplement-body stack">
@@ -67,9 +71,9 @@
   <script src="vendor/3Dmol-min.js" defer></script>
   <script src="viewer.js?v=6" defer></script>
   <script src="vendor/jszip.min.js" defer></script>
-  <script src="demo.js?v=6" defer></script>
+  <script src="demo.js?v=7" defer></script>
   <script src="experiment.js?v=6" defer></script>
   <script src="studio.js?v=6" defer></script>
-  <script src="app.js?v=6" defer></script>
+  <script src="app.js?v=7" defer></script>
 </body>
 </html>

@@ -1521,7 +1521,10 @@ function reportPanel() {
   const generating=['preparing','packing','transferring','reporting'].includes(exportState?.phase);
   return hero('报告与导出',tag(ready?'结果已就绪':'等待评分',ready?'':'neutral'),`${t.reference.accession} · EC ${t.reference.ec}`)
     +`<div class="report-layout"><div class="report-preview">
-      ${section('筛选分析报告',`<h2>${h(t.reference.name)}</h2><p class="copy">${h(t.equation)}</p>
+      ${section('',`<header class="report-heading">
+        <div><h3>筛选分析报告</h3><h2>${h(t.reference.name)}</h2><p class="copy">${h(t.equation)}</p></div>
+        <img src="demo/brand/hidim-bio.svg" alt="塰维生物">
+      </header>
         ${metric([['已获排名',total],['入选文献',papers().length],['核心规则',run.rules.length],['底层细则',run.rules.flatMap(g=>g.checks||[]).length]])}
         <nav class="report-sections"><a href="#reportReference">参考酶与反应</a><a href="#reportLiterature">文献与规则</a><a href="#reportScores">筛选结果</a></nav>`)}
       <section class="box" id="reportReference"><h3>参考酶与反应</h3>${kv([...(t.reference_set?.branches?.length?[['参考范围',t.reference_set.ids.join('、')],['机制分支',t.reference_set.branches.map(b=>b.name+' · '+b.representative).join('；')]]:[]),['UniProt',t.reference.accession],['来源物种',[t.brief?.species_zh,t.reference.organism].filter(Boolean).join(' · ')],['功能',t.brief?.function_zh],['目标反应',t.equation],['结构模型',labels.backend[run.prediction?.backend]]])}</section>

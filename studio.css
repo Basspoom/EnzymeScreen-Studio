@@ -10,6 +10,21 @@
   -webkit-font-smoothing:antialiased;
 }
 .studio body {background:radial-gradient(ellipse at 74% 0,#eaf1ff 0,transparent 65%) no-repeat var(--bg);background-size:100% 740px;min-height:100vh}
+.studio.creating body {display:flex;flex-direction:column;min-height:100dvh}
+.studio.creating body>.shell {width:100%;margin:0 auto}
+.studio-signature {display:none}
+.creating .studio-signature,.rail-signature {display:flex;align-items:center;justify-content:center;gap:.45rem;color:#52647e;font-size:.84rem}
+.creating .studio-signature {margin-top:auto;padding:0 1rem clamp(1rem,3vh,2rem)}
+.studio-signature img,.rail-signature img {width:1.62rem;height:auto}
+.studio-signature strong,.rail-signature {font-weight:600;letter-spacing:.05em;color:#314968}
+.rail-signature {padding:.8rem 0 .15rem;border-top:1px solid var(--line)}
+.rail-signature img {width:1.45rem}
+@media(min-width:1001px) {
+  .studio .rail {min-height:calc(100dvh - 4.4rem - 55px);grid-template-rows:auto 1fr auto}
+  .studio #steps {align-content:start}
+}
+.report-heading {display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}
+.report-heading img {flex:none;width:clamp(4.2rem,16%,6rem);height:auto}
 .studio .top {background:#ffffffce;border-color:#233d6610}
 .studio .top-inner {min-height:4.4rem;gap:10px 24px}
 .studio .home-icon {display:flex;background:transparent;border:0;padding:0}

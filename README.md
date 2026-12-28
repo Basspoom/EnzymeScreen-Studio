@@ -43,3 +43,7 @@
 可选检查需要 Node.js、Playwright 和 Chromium。预览启动后运行 `node check.cjs`。可用 `CHROMIUM_PATH` 指定浏览器，`PREVIEW_URL` 指定以斜杠结尾的预览根地址。检查涵盖首页、示例入口、拖动后恢复旋转、预填输入、反应式对齐、文献选择与检索、报告、输入 ID 和排名、五个参考场景、文献定位、默认预测模型、原始分数分布、跨页选样和反馈续填。
 
 参考蛋白资料来自原工作台归档的 [UniProt](https://www.uniprot.org/) 条目，化合物图与构象沿用 [PubChem](https://pubchem.ncbi.nlm.nih.gov/) 归档，各页提供对应链接。运行依赖随附许可，包括 [3Dmol.js](vendor/3Dmol-LICENSE.txt)、[PDF.js](vendor/pdfjs/LICENSE)、[JSZip](vendor/JSZip-LICENSE.markdown) 与 [Lucide](vendor/lucide-LICENSE.txt)。
+
+## Contributor
+
+[@Basspoom](https://github.com/Basspoom)
