@@ -32,13 +32,13 @@
 
 ## 文献审核与补充
 
-每组按原先的证据清单推荐下载，另附来自同反应检索归档的相关题录。可逐篇审核，调整下载名单后再选择用于规则的文献。全文缺失时可打开来源或导入 PDF。仅有题录的记录不计为可读全文。新增文献不会凭空产生已验证的规则。
+四个案例共 45 条真实题录。可先读原文、调整下载名单，再选择用于规则审核的文献。站内可直接阅读和下载 [14 篇开放许可 PDF](demo/articles/README.md)，另有 19 篇提供出版方或学术机构的全文入口，12 篇提供出版页。外部全文的访问权限由来源站点决定。
 
-「补充文献」按 DOI 或标题在四组归档中检索。已附 [七篇开放许可 PDF 和出处](demo/articles/README.md)，可在线阅读和下载。其他文献可查阅归档证据或前往原始来源。上传的 PDF 只保存在本机浏览器中，补充记录随当前任务保存。
+「下载所选文献包」会将所选条目的题录、来源链接和可用的站内 PDF 打包为 ZIP，解压后打开 `index.html` 即可查阅。「补充文献」支持按 DOI 或标题检索四组归档、上传 PDF 或导入文献包。上传的文件只保存在当前浏览器中，补充记录随任务保存。补充文献不会自动生成已验证的规则。
 
 ## 文件与检查
 
-`app.js`、`app.css`、`viewer.js` 负责原工作台页面与结构查看，`studio.js` 和 `studio.css` 负责本机文献、案例预览与动效。`demo.js` 读取 `demo/<案例>/` 的 `task.json`、`candidates.fasta`、`ranking.json` 和 mmCIF。`experiment.js` 负责批次与反馈。
+`app.js`、`app.css`、`viewer.js` 负责原工作台页面与结构查看，`studio.js` 和 `studio.css` 负责文献阅读与打包、案例预览与动效。`demo.js` 读取 `demo/<案例>/` 的 `task.json`、`candidates.fasta`、`ranking.json` 和 mmCIF。`experiment.js` 负责批次与反馈。
 
 可选检查需要 Node.js、Playwright 和 Chromium。预览启动后运行 `node check.cjs`。可用 `CHROMIUM_PATH` 指定浏览器，`PREVIEW_URL` 指定以斜杠结尾的预览根地址。检查涵盖首页、示例入口、拖动后恢复旋转、预填输入、反应式对齐、文献选择与检索、报告、输入 ID 和排名、五个参考场景、文献定位、默认预测模型、原始分数分布、跨页选样和反馈续填。
 

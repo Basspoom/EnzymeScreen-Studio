@@ -27,7 +27,7 @@ const Demo = (() => {
   async function load(k){
     await PaperLibrary.ready;
     if(!Object.hasOwn(cases,k))throw Error('无效的数据集。');
-    if(!inflight.has(k))inflight.set(k,Promise.all([...['task.json','ranking.json','candidates.fasta','related.json'].map(n=>asset(k+'/'+n)),reportLogo])
+    if(!inflight.has(k))inflight.set(k,Promise.all([...['task.json?v=8','ranking.json','candidates.fasta','related.json?v=8'].map(n=>asset(k+'/'+n)),reportLogo])
       .then(([task,ranked,fasta,related,logo])=>{
         const data={logo,related:JSON.parse(related),...JSON.parse(task),...JSON.parse(ranked),fasta,input:parseFasta(fasta)};
         if(data.rows.length+data.failed.length!==data.input.length)throw Error('候选与归档排名数量不一致。');
@@ -117,7 +117,9 @@ const Demo = (() => {
   }
   function catalog(s){
     const d=info(s);
-    return [...new Map([...d.papers,...d.related,...s.supplements||[]].map(p=>[p.id,p])).values()];
+    const records=new Map([...d.papers,...d.related].map(p=>[p.id,p]));
+    for(const p of s.supplements||[])records.set(p.id,{...records.get(p.id)||p,manual:true});
+    return [...records.values()];
   }
   const hasAllSources=s=>info(s).papers.every(p=>s.included?.includes(p.id));
   function literature(s,t) {
@@ -298,7 +300,7 @@ const Demo = (() => {
       `<header><div><h1>${h(taskData.reference.protein_name_zh)} · 筛选报告</h1>
       <p>${h(taskData.equation)} · ${h(s.members.join(' / '))}</p></div>
       ${info(s).logo?'<img src="'+info(s).logo+'" alt="塰维生物">':''}</header><p>${s.rules||s.raw||!hasAllSources(s)?'基于归档数据重排':'归档评分'} · ${h(s.key)} · 未执行新预测</p>
-      <h2>入选文献</h2>${sources.filter(p=>s.included.includes(p.id)).map(p=>`<p>${external(p.title,publicationUrl(p))}${p.page?' · PDF 第 '+h(p.page)+' 页':''}</p>`).join('')}
+      <h2>入选文献</h2>${sources.filter(p=>s.included.includes(p.id)).map(p=>`<p>${external(p.title,onlineSource(p))}${p.page?' · PDF 第 '+h(p.page)+' 页':''}</p>`).join('')}
       <h2>机制规则</h2>${rules.map(g=>`<h3>${h(g.title)}</h3>${g.checks.map(c=>`<p>${h(c.description)} · ${c.enabled===false?'未启用':(100*c.weight).toFixed(2)+'%'}</p>`).join('')}`).join('')}
       <h2>候选排名</h2><table><tr><th>排名</th><th>蛋白 ID</th><th>排序分</th><th>原始分</th></tr>${rows.map(x=>`<tr><td>${x.rank}</td><td>${h(x.id)}</td><td>${x.score.toFixed(4)}</td><td>${x.native.toFixed(4)}</td></tr>`).join('')}</table>
       <h2>实验反馈</h2>${s.rounds.map((r,i)=>`<h3>第 ${i+1} 轮</h3>${r.ids.map((id,j)=>h(id)+' · '+h(r.values[j])+'%').join('<br>')}`).join('')||'暂无实验批次'}</html>`;
@@ -356,8 +358,8 @@ const Demo = (() => {
         .filter(s=>Object.hasOwn(cases,s.key)&&!!s.deleted===!!a.deleted).sort((x,y)=>y.created-x.created).map(s=>({
           id:s.id,revision:s.revision,accession:s.key+' · '+s.members[0],count:s.count,deleted_at:s.deleted,
           equation:`${s.count} 条候选 · ${s.scoreAt?'评分':s.included?'规则':s.collect?'文献':'简报'} · ${new Date(s.created*1000).toLocaleTimeString('zh-CN')}`}));
-      case 'get_download_setup':return {configured:true,phase:'ready',message:'本地文献与 PDF 阅读器已就绪。'};
-      case 'configure_download_tools':return {configured:true,phase:'ready',message:a.login?'登录预览完成，未连接外部服务。':'本地文献与 PDF 阅读器已就绪。'};
+      case 'get_download_setup':return {configured:true,phase:'ready',message:'文献与 PDF 阅读器已就绪。'};
+      case 'configure_download_tools':return {configured:true,phase:'ready',message:a.login?'登录预览完成，未连接外部服务。':'文献与 PDF 阅读器已就绪。'};
       case 'preview_references':return parseRefs(a.reference_ids);
 
       case 'resolve_substrate':{

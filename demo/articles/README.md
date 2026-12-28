@@ -43,3 +43,45 @@ Pontus Lundemo, Eva Nordberg Karlsson, Patrick Adlercreutz. [Eliminating hydroly
 Hao-Yu Jia, Zi-Yue Yang, Qi Chen, Min-Hua Zong, Ning Li. [Engineering Promiscuous Alcohol Dehydrogenase Activity of a Reductive Aminase AspRedAm for Selective Reduction of Biobased Furans](https://doi.org/10.3389/fchem.2021.610091). *Frontiers in Chemistry* (2021).
 
 [原始出处](https://www.frontiersin.org/journals/chemistry/articles/10.3389/fchem.2021.610091/pdf) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · 许可声明见 PDF 第 8 页。
+
+## [NIT_P7](NIT_P7.pdf)
+
+Erik Müller, Olga Sosedov, Janosch Alexander David Gröning, Andreas Stolz. [Synthesis of (R)-mandelic acid and (R)-mandelic acid amide by recombinant E. coli strains expressing a (R)-specific oxynitrilase and an arylacetonitrilase](https://doi.org/10.1007/s10529-020-02998-8). *Biotechnology Letters* (2021).
+
+[原始出处](https://pmc.ncbi.nlm.nih.gov/articles/PMC7796878/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [原始 PDF](https://pmc-oa-opendata.s3.amazonaws.com/PMC7796878.1/PMC7796878.1.pdf)。
+
+## [AmDH_P6](AmDH_P6.pdf)
+
+Megan Bennett, Laurine Ducrot, Carine Vergne-Vaxelaire, Gideon Grogan. [Structure and Mutation of the Native Amine Dehydrogenase MATOUAmDH2](https://doi.org/10.1002/cbic.202200136). *ChemBioChem* (2022).
+
+[原始出处](https://pmc.ncbi.nlm.nih.gov/articles/PMC9325545/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [原始 PDF](https://pmc-oa-opendata.s3.amazonaws.com/PMC9325545.1/PMC9325545.1.pdf)。
+
+## [AmDH_P12](AmDH_P12.pdf)
+
+Vasilis Tseliou, Marcelo F. Masman, Tanja Knaus, Francesco G. Mutti. [Current Status of Amine Dehydrogenases: From Active Site Architecture to Diverse Applications Across a Broad Substrate Spectrum](https://doi.org/10.1002/cctc.202400469). *ChemCatChem* (2024).
+
+[原始出处](https://pure.uva.nl/ws/files/226559965/Current_Status_of_Amine_Dehydrogenases.pdf) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [原始 PDF](https://pure.uva.nl/ws/files/226559965/Current_Status_of_Amine_Dehydrogenases.pdf)。
+
+## [AmDH_P14](AmDH_P14.pdf)
+
+Jack J. Sangster, James R. Marshall, Nicholas J. Turner, Juan Mangas-Sanchez. [New Trends and Future Opportunities in the Enzymatic Formation of C−C, C−N, and C−O bonds](https://doi.org/10.1002/cbic.202100464). *ChemBioChem* (2022).
+
+[原始出处](https://pmc.ncbi.nlm.nih.gov/articles/PMC9401909/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [原始 PDF](https://pmc-oa-opendata.s3.amazonaws.com/PMC9401909.1/PMC9401909.1.pdf)。
+
+## [IRED_P5](IRED_P5.pdf)
+
+Amelia K. Gilio, Thomas W. Thorpe, Nicholas Turner, Gideon Grogan. [Reductive aminations by imine reductases: from milligrams to tons](https://doi.org/10.1039/D2SC00124A). *Chemical Science* (2022).
+
+[原始出处](https://pmc.ncbi.nlm.nih.gov/articles/PMC9067572/) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) · [原始 PDF](https://pmc-oa-opendata.s3.amazonaws.com/PMC9067572.1/PMC9067572.1.pdf)。
+
+## [IRED_P7](IRED_P7.pdf)
+
+Ioannis Zachos, Manuel Döring, Georg Tafertshofer, Robert C. Simon, Volker Sieber. [carba Nicotinamide Adenine Dinucleotide Phosphate: Robust Cofactor for Redox Biocatalysis](https://doi.org/10.1002/anie.202017027). *Angewandte Chemie International Edition* (2021).
+
+[原始出处](https://pmc.ncbi.nlm.nih.gov/articles/PMC8252718/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [原始 PDF](https://pmc-oa-opendata.s3.amazonaws.com/PMC8252718.1/PMC8252718.1.pdf)。
+
+## [IRED_P8](IRED_P8.pdf)
+
+Jun Zhang, Xin Li, Rongchang Chen, Xianwei Tan, Xiongduo Liu, Yaqing Ma, Fangfang Zhu, Chunyan An, Guangzheng Wei, Yongpeng Yao, Lujia Yang, Peng Zhang, Qiaqing Wu, Zhoutong Sun, Bin-Gui Wang, Shu-Shan Gao, Chengsen Cui. [Actinomycetes-derived imine reductases with a preference towards bulky amine substrates](https://doi.org/10.1038/s42004-022-00743-y). *Communications Chemistry* (2022).
+
+[原始出处](https://pmc.ncbi.nlm.nih.gov/articles/PMC9814587/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [原始 PDF](https://pmc-oa-opendata.s3.amazonaws.com/PMC9814587.1/PMC9814587.1.pdf)。

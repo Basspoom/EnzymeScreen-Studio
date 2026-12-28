@@ -151,6 +151,19 @@ const cases = {NIT:[133,133,8,10,70], AmDH:[73,73,10,12,61], GH1:[102,102,5,9,50
         await click('paper-full');
         await click('paper-close');
       }
+      if(key!=='GH1')await click('step','2A');
+      await p.waitForSelector('.lit-card');
+      assert.equal(await p.locator('.lit-card').count(),{NIT:14,AmDH:14,GH1:9,IRED:8}[key]);
+      assert.equal(await p.locator('.paper-links [data-action=read-pdf]').count(),{NIT:2,AmDH:6,GH1:2,IRED:4}[key]);
+      assert.equal(await p.locator('.lit-card:not(:has(.paper-links :is(a,button)))').count(),0);
+      assert.doesNotMatch(await p.locator('body').innerText(),/打开本机|导入本机/);
+      if(key==='NIT'){
+        const [download]=await Promise.all([p.waitForEvent('download'),click('paper-export')]);
+        const bytes=require('node:fs').readFileSync(await download.path());
+        const pack=await require('./vendor/jszip.min.js').loadAsync(bytes);
+        assert.deepEqual(Object.keys(pack.files).sort(),['NIT_P6.pdf','NIT_P7.pdf','index.html']);
+        assert.equal((await pack.file('index.html').async('string')).match(/<li>/g).length,8);
+      }
       await click('step','4');
       await p.waitForSelector('[name=rankCandidate]');
       const ids=await p.evaluate(()=>results.rows.slice(0,10).map(r=>r.id));

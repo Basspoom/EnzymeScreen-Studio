@@ -869,36 +869,46 @@ function evidencePanel() {
   }
   const searchCaption=search.complete?`已发现 ${search.found} 篇 · 推荐 ${search.selected} 篇`:
     `${phase==='stopped'?'已停止':phase==='error'?'已中断':phase==='selection'?'正在核实文献与适用性':'等待任务确认'} · 已发现 ${search.found} 篇`;
-  const fullCount=selectedPapers.filter(p=>available(p)&&!p.digest).length;
-  const downloadCaption=choosing?'勾选后下载':phase==='ready'?`已整理 ${download.downloaded} 篇 · ${fullCount} 篇全文可读${download.missing?' · '+download.missing+' 篇待补充':''}`:
-    phase==='reading'||phase==='publish'?'正在核对全文与证据':phase==='download'?`已处理 ${download.processed} 篇`:'等待选择文献';
+  const reviewed=selectedPapers.filter(available);
+  const pdfCount=reviewed.filter(p=>p.local_url).length;
+  const webCount=reviewed.filter(p=>!p.local_url&&(p.full||p.pdfUrl)).length;
+  const downloadCaption=choosing?'勾选后获取':phase==='ready'?[
+    pdfCount&&`站内 PDF ${pdfCount} 篇`,webCount&&`在线原文 ${webCount} 篇`,
+    reviewed.length>pdfCount+webCount&&`出版页 ${reviewed.length-pdfCount-webCount} 篇`
+  ].filter(Boolean).join(' · ')||'暂无文献':
+    phase==='reading'||phase==='publish'?'正在核对原文与证据':phase==='download'?`已处理 ${download.processed} 篇`:'等待选择文献';
   const confirm=choosing?btn('确认下载所选文献','confirm-download','',{disabled:!chosen.size}):
     locked?btn('进入机制规则','step','3'):phase==='ready'?btn('确认入选文献','confirm-papers','',{disabled:!chosen.size}):'';
   const review=choosing||phase==='ready';
   selectedPapers.sort((a,b)=>Number(!!b.manual)-Number(!!a.manual));
   const cards=selectedPapers.map(p=>{
-    const doi=p.doi?external('DOI '+p.doi,'https://doi.org/'+p.doi):p.pmid?external('PMID '+p.pmid,'https://pubmed.ncbi.nlm.nih.gov/'+p.pmid+'/'):p.url?external('查阅来源',p.url):'';
+    const doi=p.doi?external('DOI '+p.doi,publicationUrl(p)):p.pmid?external('PMID '+p.pmid,publicationUrl(p)):
+      p.url&&p.full&&p.url!==p.full?external('机构题录',p.url):'';
     const summary=p.research_summary||p.reading?.notes||p.abstract||p.evidence||'';
     const pending=p.provisional||phase==='download'&&p.download_selected&&!available(p)&&!p.download_status;
-    const status=available(p)?p.digest?'证据可查':p.local_url.startsWith('blob:')?'已导入':'全文可读':
-      p.provisional?'筛选中':p.download_status==='missing'||p.manual?'待补充全文':choosing?'待选择':pending?'正在获取':phase==='selection'?'已检索':'未选下载';
-    const ready=available(p)&&!p.digest;
+    const inline=PaperLibrary.source(p).local_url;
+    const online=p.full||p.pdfUrl;
+    const status=p.provisional?'筛选中':pending?'正在获取':available(p)?'已整理':choosing?'待选择':phase==='selection'?'已检索':p.unverified?'待核对':'';
+    const evidence=claims().filter(e=>e.paper_id===p.id);
+    const access=inline?btn('阅读全文','read-pdf',p.id,{kind:'ghost'}):
+      onlineSource(p)?external(online?'在线阅读':'前往出版页',onlineSource(p)):'';
     const picked=choosing?chosen.has(p.id):phase==='selection'?p.recommended:phase==='ready'?chosen.has(p.id):p.download_selected;
     const eligible=!locked&&review&&(choosing||available(p));
-    const summaryHtml=(summary?`<p><strong>主要研究内容</strong>${h(summary)}</p>`:'')+(p.reason?`<p><strong>选择理由</strong>${h(p.reason)}</p>`:'');
+    const summaryHtml=(p.authors?`<p>${h(p.authors)}</p>`:'')+(summary?`<p><strong>核读范围</strong>${h(summary)}</p>`:'')+(p.reason?`<p><strong>选择理由</strong>${h(p.reason)}</p>`:'');
     return `<article class="lit-card${paperActive?.id===p.id?' reading-active':''}" data-state="${pending?'active':available(p)?'done':'waiting'}">
       <input class="paper-choice" type="checkbox" name="${choosing?'downloadPaper':'rulePaper'}" id="choose-${h(p.id)}" value="${h(p.id)}"${checked(!p.provisional&&picked)}${disabled(!eligible)}>
       <div class="lit-meta">${tag(p.recommended?'推荐下载':p.manual?'手动补充':'相关文献',p.recommended?'':'neutral')}${h([p.journal,p.year].filter(Boolean).join(' · '))}</div>
       <h3 lang="en"><label for="choose-${h(p.id)}">${h(p.title)}</label></h3>
-      ${summaryHtml?detail('研究内容与依据',summaryHtml):''}
-      <footer>${doi}${tag(status,available(p)?'':'neutral',pending)}
-        ${available(p)?btn(ready?'阅读全文':'查阅证据','read-pdf',p.id,{kind:'ghost'}):''}
-        ${!ready&&(review||p.manual)?btn(p.digest?'打开本机 PDF':'补充 PDF','paper-upload',p.id,{kind:'ghost'}):''}</footer></article>`;
+      ${summaryHtml?detail('文献信息与依据',summaryHtml):''}
+      ${evidence.length?detail('查阅证据 · '+evidence.length,evidence.map(e=>`<p><strong>${h(e.id)}</strong> ${h(e.claim)}</p><small>${h(locatorLabel(e.locator))}</small>`).join('')):''}
+      <footer>${doi}${status?tag(status,available(p)?'':'neutral',pending):''}
+        <span class="paper-links">${access}${!inline&&p.pdfUrl&&p.full&&p.full!==p.pdfUrl?external('PDF',p.pdfUrl):''}</span>
+      </footer></article>`;
   }).join('');
   return hero('文献与证据',tag(locked?'已确认入选文献':phase==='stopped'?'已停止':active?'文献收集中':'文献审核',locked?'':'neutral',active&&!locked))
     +`<section class="lit-work">
     ${section('',`<div class="two literature-progress">${progressBar('检索与筛选文献',search.complete?search.found:null,search.complete?search.found:null,searchCaption,phase==='selection')}
-      ${progressBar('下载原文'+(state.download_channel?.channel==='scihub'?' · Sci-Hub':state.download_channel?.channel==='webvpn'?' · 高校 WebVPN':''),download.processed,download.total||null,downloadCaption,phase==='download')}</div>`
+      ${progressBar('获取文献',download.processed,download.total||null,downloadCaption,phase==='download')}</div>`
       +(phase==='reading'||phase==='publish'?`<div class="reading-status activity" role="status">${phase==='reading'?'正在阅读全文并提取证据':'正在核对原文位置与证据记录'}</div>`:''))}
     ${PaperLibrary.toolbar()}
     ${state.recovery?.phase==='repairing'?callout(state.recovery.message,false,true):''}${phase==='awaiting_login'?callout(state.message)+`<div class="actions">${btn('配置 / 登录 WebVPN','download-setup','',{kind:'ghost'})}${btn('已登录，继续下载','download-resume')}${btn('跳过，使用已有全文','download-skip','',{kind:'ghost'})}</div>`:''}${phase==='error'?callout(state.error||'自动恢复未完成，请查看保留的诊断记录',true):''}${run.paper_selection?.error?callout(run.paper_selection.error,true):''}
@@ -943,21 +953,30 @@ function showInlinePaper(p,location={}) {
 }
 
 function publicationUrl(p){return p.doi?'https://doi.org/'+encodeURI(p.doi):p.pmid?'https://pubmed.ncbi.nlm.nih.gov/'+encodeURIComponent(p.pmid)+'/':p.url||'';}
+function onlineSource(p){return p.full||p.pdfUrl||publicationUrl(p);}
 function paperUrl(p,location={}) {
-  if(p.digest)return publicationUrl(p);
-  const url=p.local_url||file('papers/'+(p.asset||p.id+'.pdf'));
-  return url+(location.page?`#page=${encodeURIComponent(location.page)}`:location.anchor?`#${encodeURIComponent(location.anchor)}`:'');
+  if(!location.page&&!location.anchor)return p.local_url||onlineSource(p);
+  const url=p.local_url||p.pdfUrl||onlineSource(p);
+  if(!p.local_url&&!p.pdfUrl)return url;
+  return url.split('#')[0]+(location.page?`#page=${encodeURIComponent(location.page)}`:`#${encodeURIComponent(location.anchor)}`);
 }
 function paperViewerUrl(p,locator={}) {
   const source=new URL(paperUrl(p,locator),document.baseURI);
   if(source.protocol!=='blob:'&&!source.pathname.toLowerCase().endsWith('.pdf'))return source.href;
   const page=source.hash;source.hash='';
   const viewer=new URL('vendor/pdfjs/web/viewer.html',document.baseURI);
-  viewer.searchParams.set('file',source.href);viewer.hash=page;return viewer.href;
+  viewer.searchParams.set('file',source.href);
+  viewer.hash=(page?page+'&':'')+'pagemode=none';
+  return viewer.href;
 }
 function openPaperFile(p, location={}) {
   if (!p) throw new Error('未找到登记的论文');
-  if(p.digest){Studio.digest(p,location);return;}
+  p={...p,...PaperLibrary.source(p)};
+  if(!p.local_url){
+    const url=paperUrl(p,location);
+    if(!/^https:\/\//.test(url))throw Error('未找到文献来源。');
+    window.open(url,'_blank','noopener,noreferrer');return;
+  }
   if(current==='2A') {showInlinePaper(p,location);return;}
   const url=paperViewerUrl(p,location);
   el('readerTitle').textContent=p.title;
@@ -1299,9 +1318,9 @@ function evidenceCell(ids) {
     if(!e) return '';
     const p=evidencePaper(e.paper_id), page=e.locator?.page;
     const citation=[p?.journal||p?.doi||p?.title||e.paper_id,p?.year].filter(Boolean).join(' · ');
-    const link=p&&(p.asset||p.local_url)&&page
-      ? `<a data-action="locate-evidence" data-id="${h(id)}" href="${h(paperUrl(p,e.locator))}" title="${h(p.title)}">${h(citation)} · 第 ${h(page)} 页</a>`
-      : p&&(p.asset||p.local_url)?btn(citation+' · 全文位置','locate-evidence',id,{kind:'link-like'}):h(citation);
+    const label=citation+(page?' · 第 '+page+' 页':'');
+    const link=p?.local_url?btn(label,'locate-evidence',id,{kind:'link-like'}):
+      p?external(label,paperUrl(p,e.locator)):h(label);
     return `<div class="rule-source"><span>${h(e.claim)}</span><small>${link}</small></div>`;
   }).join('');
 }
@@ -1528,7 +1547,7 @@ function reportPanel() {
         ${metric([['已获排名',total],['入选文献',papers().length],['核心规则',run.rules.length],['底层细则',run.rules.flatMap(g=>g.checks||[]).length]])}
         <nav class="report-sections"><a href="#reportReference">参考酶与反应</a><a href="#reportLiterature">文献与规则</a><a href="#reportScores">筛选结果</a></nav>`)}
       <section class="box" id="reportReference"><h3>参考酶与反应</h3>${kv([...(t.reference_set?.branches?.length?[['参考范围',t.reference_set.ids.join('、')],['机制分支',t.reference_set.branches.map(b=>b.name+' · '+b.representative).join('；')]]:[]),['UniProt',t.reference.accession],['来源物种',[t.brief?.species_zh,t.reference.organism].filter(Boolean).join(' · ')],['功能',t.brief?.function_zh],['目标反应',t.equation],['结构模型',labels.backend[run.prediction?.backend]]])}</section>
-      <section class="box" id="reportLiterature"><h3>入选文献与机制规则</h3><ol class="report-paper-list">${papers().map(p=>`<li><strong>${h(p.title)}</strong><small>${h([p.journal,p.year].filter(Boolean).join(' · '))} ${publicationUrl(p)?external(p.doi?'DOI':p.pmid?'PMID':'来源',publicationUrl(p)):''}</small><p>${h(p.reason)}</p></li>`).join('')}</ol>
+      <section class="box" id="reportLiterature"><h3>入选文献与机制规则</h3><ol class="report-paper-list">${papers().map(p=>`<li><strong>${h(p.title)}</strong><small>${h([p.journal,p.year].filter(Boolean).join(' · '))} ${p.local_url?btn('阅读全文','read-pdf',p.id,{kind:'link-like'}):external(p.full||p.pdfUrl?'在线原文':'出版页',onlineSource(p))}</small><p>${h(p.reason)}</p></li>`).join('')}</ol>
         <div class="report-rule-list">${run.rules.map(g=>`<article><strong>${h(g.title)}</strong><small>${list(g.checks).length} 条细则</small><p>${h(g.explanation)}</p></article>`).join('')}</div></section>
       <section class="box" id="reportScores"><h3>筛选结果分布</h3>${histogramView(results||{})}<div class="actions">${btn('查看完整排名','step','4')}${run.report?`<a class="button ghost" target="_blank" rel="noopener" href="${file(run.report)}">打开独立报告</a>`:''}</div></section>
       ${section('审核记录',kv([['任务确认',stamp(run.task_ok?.at)],['文献确认',stamp(run.papers_ok?.at)],['规则确认',stamp(run.rules_ok?.at)]]))}
@@ -1920,8 +1939,6 @@ const actions={
   ...PaperLibrary.actions,
   ...Experiments.actions,
   async 'to-experiment'(){Experiments.useRanking();await actions.step('6');},
-  'paper-upload'(id){PaperLibrary.choose(paperById(id));},
-  'paper-bundle'(){PaperLibrary.choose();},
   'paper-forget':PaperLibrary.forget,
   'download-setup':openDownloadSetup,
   'download-setup-close'(){el('downloadSetup').close();},
@@ -2077,7 +2094,7 @@ const actions={
     if(!(await api('get_download_setup')).configured){await openDownloadSetup();return '请先完成下载工具配置，勾选项已保留。';}
     await rpc('confirm_literature_download',{batch:run.collection.batch,paper_ids:[...checkedDownloads()]});
     run=await rpc('get_run');render();
-    return '已按你的选择开始获取全文。';
+    return '正在获取所选文献。';
   },
   probe() { return sampleStructure(true); },
   async 'retry-prediction'() { run=await rpc('retry_prediction');render();await sampleStructure(true); },
@@ -2297,6 +2314,8 @@ document.addEventListener('change',event=>{
     sessionStorage.setItem(paperChoiceKey(),JSON.stringify(excluded));
     const count=checkedPapers().size;
     el('paperChoiceCount').textContent=`用于规则 · 已选 ${count} / ${boxes.length} 篇`;
+    const pack=document.querySelector('[data-action="paper-export"]');
+    if(pack)pack.disabled=!count;
     const button=document.querySelector('[data-action="confirm-papers"]');
     if(button) button.disabled=!count||run.collection?.phase!=='ready';
   }
