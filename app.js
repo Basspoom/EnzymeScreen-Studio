@@ -17,7 +17,7 @@ const labels = {
   triage:{pending:'待初筛',selected:'纳入',excluded:'排除'},
   identity:{unverified:'待核验',matched:'匹配',mismatched:'不匹配'},
   reading:{pending:'待阅读',read:'已读',unreadable:'不可读',missing:'全文缺失'},
-  kind:{experiment:'实验观察',author_hypothesis:'作者假设',agent_inference:'推断'},
+  kind:{reaction_observation:'反应观察',geometry_observation:'结构观察',residue_function:'残基功能',interpretation:'机理解读',experiment:'实验观察',author_hypothesis:'作者假设',agent_inference:'推断'},
   category:{catalysis:'催化',recognition:'底物识别',auxiliary:'辅助'},
   relation:{same_function:'同功能',different_function:'异功能',unknown:'未知'},
   activity:{target_active:'有活性',target_inactive:'无活性',low_activity:'低活性',not_tested:'未测定',unknown:'未知'},
@@ -222,7 +222,7 @@ async function openRun(id, step='1', {page='',push=false}={}) {
   if(['4','5'].includes(current)) {await ranking();void pollExport();}
   if(!id){
     createSubstrates=[blankSubstrate()];
-    if(!page)Demo.select('C2');
+    if(!page)Demo.select('NIT');
   }
   if(page==='input')await Demo.load(Demo.key);
   const path=page==='input'?'?case='+Demo.key:page==='examples'?'?examples='+Demo.key:location.pathname;
@@ -364,7 +364,7 @@ function entryHeading(t, b) {
       <div class="row entry-ids"><span class="entry-id">EC ${h(r.ec)}</span><span class="entry-id">${h(r.accession)}</span>
         ${run.task_ok?tag('任务已确认'):''}</div>
       <h2>${h(concise)}</h2>
-      <p class="entry-species">${species?`<span lang="zh-CN">${h(species)}</span> · `:''}<i lang="la">${h(r.organism)}</i></p>
+      <p class="entry-species">${species&&species!==r.organism?`<span lang="zh-CN">${h(species)}</span> · `:''}<i lang="la">${h(r.organism)}</i></p>
       ${enzyme?`<p class="entry-function copy" lang="zh-CN">${h(enzyme)}</p>`:run.brief_preparation?.phase==='researching'?'<p class="entry-function activity" role="status">正在依据参考酶资料整理中文简报…</p>':''}
       ${run.brief_preparation?.phase==='error'&&run.brief_preparation?.attempts>=2?`<p>${h(run.brief_preparation.error)}</p>${btn('重新整理中文简报','brief-retry','',{kind:'ghost'})}`:''}
     </div>
@@ -877,7 +877,7 @@ function evidencePanel() {
   const review=choosing||phase==='ready';
   selectedPapers.sort((a,b)=>Number(!!b.manual)-Number(!!a.manual));
   const cards=selectedPapers.map(p=>{
-    const doi=p.doi?external('DOI '+p.doi,'https://doi.org/'+p.doi):p.pmid?external('PMID '+p.pmid,'https://pubmed.ncbi.nlm.nih.gov/'+p.pmid+'/'):'';
+    const doi=p.doi?external('DOI '+p.doi,'https://doi.org/'+p.doi):p.pmid?external('PMID '+p.pmid,'https://pubmed.ncbi.nlm.nih.gov/'+p.pmid+'/'):p.url?external('查阅来源',p.url):'';
     const summary=p.research_summary||p.reading?.notes||p.abstract||p.evidence||'';
     const pending=p.provisional||phase==='download'&&p.download_selected&&!available(p)&&!p.download_status;
     const status=available(p)?p.digest?'证据可查':p.local_url.startsWith('blob:')?'已导入':'全文可读':
@@ -942,7 +942,7 @@ function showInlinePaper(p,location={}) {
   el('paperSlot')?.scrollIntoView({block:'nearest'});
 }
 
-function publicationUrl(p){return p.doi?'https://doi.org/'+encodeURI(p.doi):p.pmid?'https://pubmed.ncbi.nlm.nih.gov/'+encodeURIComponent(p.pmid)+'/':'';}
+function publicationUrl(p){return p.doi?'https://doi.org/'+encodeURI(p.doi):p.pmid?'https://pubmed.ncbi.nlm.nih.gov/'+encodeURIComponent(p.pmid)+'/':p.url||'';}
 function paperUrl(p,location={}) {
   if(p.digest)return publicationUrl(p);
   const url=p.local_url||file('papers/'+(p.asset||p.id+'.pdf'));
@@ -1249,7 +1249,7 @@ function referenceScene(key) {
 }
 function referenceSceneLabel(key) {
   const {accession,state}=referenceScene(key);
-  return accession+' · '+(state==='reactants'?'反应物':state==='substrate_bound'?'底物结合态':state);
+  return accession+' · '+(state==='reactants'?'反应物':state==='mandelonitrile_R'?'R-扁桃腈':state);
 }
 function checkStates(check) {
   return check.states || list(run.task.states).map(state=>state.id);
@@ -1298,7 +1298,7 @@ function evidenceCell(ids) {
     const e=claims().find(x=>x.id===id);
     if(!e) return '';
     const p=evidencePaper(e.paper_id), page=e.locator?.page;
-    const citation=[p?.journal||p?.title||e.paper_id,p?.year].filter(Boolean).join(' · ');
+    const citation=[p?.journal||p?.doi||p?.title||e.paper_id,p?.year].filter(Boolean).join(' · ');
     const link=p&&(p.asset||p.local_url)&&page
       ? `<a data-action="locate-evidence" data-id="${h(id)}" href="${h(paperUrl(p,e.locator))}" title="${h(p.title)}">${h(citation)} · 第 ${h(page)} 页</a>`
       : p&&(p.asset||p.local_url)?btn(citation+' · 全文位置','locate-evidence',id,{kind:'link-like'}):h(citation);
@@ -1319,10 +1319,11 @@ function ruleTable(rules) {
       if(!c) return `<tr>${groupCell}<td></td><td></td></tr>`;
       const compiledGroup=visible.find(x=>x.id===g.id);
       const mapping=c.mappings?.[accession],branch=mapping?accession:c.reference_accession;
-      const controls=checkStates(c).map(state=>{
+      const states=checkStates(c);
+      const controls=(states.includes(referenceState)?[referenceState]:states).map(state=>{
         const match=compiledGroup?.checks.find(x=>x.id===checkKey(g,j,state)&&(!x.scene||!referenceState||x.scene===referenceState));
         const id=match?.id||checkKey(g,j,state);
-        const label=checkStates(c).length>1?' · '+state:'';
+        const label=states.length>1?' · '+state:'';
         const value=match?.unmeasured_reason?' · 未测量（'+match.unmeasured_reason+'）':match?.center!=null?` · ${match.center.toFixed(2)} ${c.operator==='distance'?'Å':'°'}`:'';
         return btn(`${i+1}.${j+1} ${c.description||labels.op[c.operator]||c.operator}${label}${value}`,'view-check',id,{kind:'rule-select',pressed:activeCheck===id});
       }).join('');
@@ -1369,8 +1370,7 @@ function rulesPanel() {
           <div class="row between model-head"><h3>参考蛋白与底物</h3>
             ${states.length>1?`<select aria-label="切换参考复合物" name="referenceState" id="refState">${opts(Object.fromEntries(states.map(s=>[s,referenceSceneLabel(s)])),referenceState||states[0])}</select>`:
               states.length?tag(referenceSceneLabel(states[0]),'neutral'):''}</div>
-          ${states.length?`<div class="model-source"><span>${h(Demo.cases[run.key].name)} · ESMFold2 归档</span>
-            ${run.key!=='AroQ'?'<span class="pose-note" title="归档中仅审核蛋白几何，底物位置尚待核验">底物姿态待核验</span>':''}
+          ${states.length?`<div class="model-source"><span>${h(Demo.cases[run.key].name)} · BiooFold2</span>
             <a id="referenceDownload" download>下载 CIF</a></div>`:''}
           ${states.length?'<small id="referenceControl" hidden></small><div id="referenceQuality" hidden></div><div id="structureMount" aria-label="可互动的参考结构"></div>':empty('等待参考复合物。可先保存机制规则草稿。',Boolean(run.prediction&&!run.progress?.structure_finished&&!run.progress?.sync_error))}
         </div><div class="splitter rule-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="复合物结构宽度" aria-controls="ruleStructure ruleReview" data-split="structure" title="拖动调整结构宽度，双击恢复默认"></div><div id="ruleReview" class="stack rule-pane">
@@ -1420,8 +1420,8 @@ async function mountViewer() {
   const ref=referenceCache[state]||await rpc('get_reference',{state});
   if (selected!==id||current!==panel||referenceState!==state) return;
   referenceCache[state]=ref;
-  Studio.showModel(ref.reference_accession);
-  el('referenceDownload').href=Demo.path(run.key,ref.reference_accession);
+  Studio.showModel(ref.reference_accession,state);
+  el('referenceDownload').href=Demo.path(run.key,ref.reference_accession,state);
   const recipe=run.task.states.find(s=>s.id===ref.state);
   const control=run.rule_summary?.reference_controls?.[ref.reference_accession]||(!run.rule_summary?.reference_controls&&run.rule_summary?.reference_control);
   const info=[];
@@ -1437,7 +1437,7 @@ async function mountViewer() {
   el('referenceQuality').hidden=!issues.length;
   el('referenceQuality').textContent=issues.length?'参考配体校验：'+issues.join('；')+'。涉及该配体的几何细则标为未测量。':'';
   if(el('ruleTable'))el('ruleTable').innerHTML=ruleTable(workingRules());
-  await viewer.update({key:`predicted:${state}:${ref.cif_sha256||id}`,url:Demo.path(run.key,ref.reference_accession),
+  await viewer.update({key:`predicted:${state}:${ref.cif_sha256||id}`,url:Demo.path(run.key,ref.reference_accession,state),
     reference:{...ref,component_names:Object.fromEntries(recipe.ligands.map(l=>[l.chain,l.name]))},groups:referenceGroups(ref),groupId:activeGroup,checkId:activeCheck,selection:displaySelection==null?null:[...displaySelection],label:ref.reference_accession});
 }
 
@@ -1502,7 +1502,7 @@ function candidatePanel() {
 function mountCandidate() {
   if(!candidate||!el('candidateMount'))return;
   candidateViewer=attachEntryViewer(candidateViewer,el('candidateMount'),'protein');
-  const url=Demo.path(run.key,candidate.reference_accession);
+  const url=Demo.path(run.key,candidate.reference_accession,candidateState);
   void candidateViewer.instance.update({key:url,url,label:candidate.title+' · 共用参考模型 '+candidate.reference_accession,format:'cif'}).catch(e=>note(e.message,true));
 }
 function exportReceipt() {
@@ -1525,7 +1525,7 @@ function reportPanel() {
         ${metric([['已获排名',total],['入选文献',papers().length],['核心规则',run.rules.length],['底层细则',run.rules.flatMap(g=>g.checks||[]).length]])}
         <nav class="report-sections"><a href="#reportReference">参考酶与反应</a><a href="#reportLiterature">文献与规则</a><a href="#reportScores">筛选结果</a></nav>`)}
       <section class="box" id="reportReference"><h3>参考酶与反应</h3>${kv([...(t.reference_set?.branches?.length?[['参考范围',t.reference_set.ids.join('、')],['机制分支',t.reference_set.branches.map(b=>b.name+' · '+b.representative).join('；')]]:[]),['UniProt',t.reference.accession],['来源物种',[t.brief?.species_zh,t.reference.organism].filter(Boolean).join(' · ')],['功能',t.brief?.function_zh],['目标反应',t.equation],['结构模型',labels.backend[run.prediction?.backend]]])}</section>
-      <section class="box" id="reportLiterature"><h3>入选文献与机制规则</h3><ol class="report-paper-list">${papers().map(p=>`<li><strong>${h(p.title)}</strong><small>${h([p.journal,p.year].filter(Boolean).join(' · '))} ${publicationUrl(p)?external(p.doi?'DOI':'PMID',publicationUrl(p)):''}</small><p>${h(p.reason)}</p></li>`).join('')}</ol>
+      <section class="box" id="reportLiterature"><h3>入选文献与机制规则</h3><ol class="report-paper-list">${papers().map(p=>`<li><strong>${h(p.title)}</strong><small>${h([p.journal,p.year].filter(Boolean).join(' · '))} ${publicationUrl(p)?external(p.doi?'DOI':p.pmid?'PMID':'来源',publicationUrl(p)):''}</small><p>${h(p.reason)}</p></li>`).join('')}</ol>
         <div class="report-rule-list">${run.rules.map(g=>`<article><strong>${h(g.title)}</strong><small>${list(g.checks).length} 条细则</small><p>${h(g.explanation)}</p></article>`).join('')}</div></section>
       <section class="box" id="reportScores"><h3>筛选结果分布</h3>${histogramView(results||{})}<div class="actions">${btn('查看完整排名','step','4')}${run.report?`<a class="button ghost" target="_blank" rel="noopener" href="${file(run.report)}">打开独立报告</a>`:''}</div></section>
       ${section('审核记录',kv([['任务确认',stamp(run.task_ok?.at)],['文献确认',stamp(run.papers_ok?.at)],['规则确认',stamp(run.rules_ok?.at)]]))}
@@ -1948,7 +1948,7 @@ const actions={
   'rank-mode'(mode){rankMode=mode;render();},
   'rank-clear'(){rankSelection.clear();render();},
   async 'rank-export'(){exportScope='selected';await actions.step('5');void pollExport();},
-  'candidate-detail'(id){candidate=results.rows.find(r=>r.id===id);candidateState=run.task.states[0]?.id||'';render();el('candidateDetail')?.scrollIntoView({block:'start',behavior:'auto'});},
+  'candidate-detail'(id){candidate=results.rows.find(r=>r.id===id);candidateState=candidate.limiting_state||run.task.states[0]?.id||'';render();el('candidateDetail')?.scrollIntoView({block:'start',behavior:'auto'});},
   'candidate-close'(){candidate=null;render();},
   async 'retry-rule-draft'() {run.rule_draft=await rpc('retry_rule_draft');render();},
   async step(id) {
@@ -2041,7 +2041,7 @@ const actions={
   async 'locate-evidence'(id) {
     const e=claims().find(x=>x.id===id), p=e&&evidencePaper(e.paper_id);
     if(!p) throw new Error('没有找到对应的证据原文');
-    if(e.locator?.page||e.locator?.anchor) return openPaperFile(p,e.locator);
+    if(p.asset||p.local_url) return openPaperFile(p,e.locator);
     await openReading(p.id,0,e.locator);
   },
   'edit-context'() {
@@ -2445,6 +2445,9 @@ el('viewer').addEventListener('close',()=>{if(!el('viewer').open) el('pdf').src=
 async function loadLocation(){
   const query=new URLSearchParams(location.search),id=query.get('run')||'';
   const key=query.get('case')||query.get('examples');
+  if((id&&!Object.hasOwn(Demo.cases,id.split('-')[0]))||(key&&!Object.hasOwn(Demo.cases,key))){
+    Demo.select('NIT');await refreshList();return openRun('','1',{page:'examples'});
+  }
   if(Object.hasOwn(Demo.cases,key))Demo.select(key);
   const view=query.get('view')||query.get('demo');
   if(!id&&['rules','experiment','ranking','papers','report'].includes(view)){

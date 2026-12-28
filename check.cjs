@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 const base = process.env.PREVIEW_URL || 'http://127.0.0.1:23615/';
-const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,25], AroQ:[3074,3067,10,9,36]};
+const cases = {NIT:[133,133,8,10,70], AmDH:[73,73,10,12,61], GH1:[102,102,5,9,50], IRED:[171,171,4,10,89]};
 
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,
@@ -36,6 +36,7 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
     await p.waitForSelector('#scene.spinning canvas');
     await checkWidth();
     assert.equal(await p.locator('.dataset').count(),4);
+    assert.deepEqual(await p.locator('.dataset').evaluateAll(all=>all.map(n=>n.dataset.id)),Object.keys(cases));
     assert.deepEqual(await p.locator('.primary-choice button').allTextContents().then(a=>a.map(x=>x.trim())),['查看输入']);
     const box=await p.locator('#molecule').boundingBox();
     await p.mouse.move(box.x+box.width/2,box.y+box.height/2);
@@ -50,6 +51,7 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
       await checkCopy();
       await p.waitForSelector('.substrate-match');
       assert.equal(await p.locator('#scene').count(),0);
+      assert.equal(await p.locator('.substrate-match').count(),['AmDH','IRED'].includes(key)?2:1);
       assert.equal(await p.evaluate(()=>run),null);
       assert.equal(await p.locator('#createForm').getAttribute('data-state'),'waiting');
       assert.equal(await p.locator('#fastaName').innerText(),key+'-candidates.fasta');
@@ -60,10 +62,16 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
       await p.locator('#createForm button[type=submit]').click();
       await p.waitForSelector('.brief-loading[data-state=active]');
       assert.equal(await p.locator('.entry-page').count(),0);
+      if(key==='NIT'){
+        await p.emulateMedia({reducedMotion:'no-preference'});
+        assert(await p.locator('.loading-lines').evaluate(n=>[...n.children].every(i=>
+          Math.abs(i.getBoundingClientRect().left-n.getBoundingClientRect().left)<1&&getComputedStyle(i).transform==='none')));
+        await p.emulateMedia({reducedMotion:'reduce'});
+      }
       await p.waitForSelector('.entry-reaction[data-state=done] .compound-drawing');
       assert.equal(await p.evaluate(()=>run.key),key);
-      assert.equal(await p.locator('.compound-plus').count(),key==='AroQ'?0:3);
-      if(key==='C4'){
+      assert.equal(await p.locator('.compound-plus').count(),2);
+      if(key==='AmDH'){
         for(const width of [390,1440]){
           await p.setViewportSize({width,height:900});
           assert(await p.evaluate(()=>[...document.querySelectorAll('.compound-plus')].every(sign=>{
@@ -91,7 +99,7 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
       for(const ref of scenes){
         if(scenes.length>1)await p.selectOption('[name=referenceState]',ref);
         await p.waitForFunction(scene=>{
-          const path=Demo.path(run.key,referenceScene(scene).accession);
+          const path=Demo.path(run.key,referenceScene(scene).accession,scene);
           return viewer?.model&&viewer.url===path&&viewer.ligands.length>0&&
             document.querySelector('#coverRef')?.textContent===referenceScene(scene).accession&&
             document.querySelector('#referenceDownload')?.getAttribute('href')===path;
@@ -108,12 +116,15 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
       await click('view-check');
       await p.waitForFunction(()=>displaySelection.size>0);
       assert.equal(await p.evaluate(()=>referenceState),scenes.at(-1));
-      if(key==='C2'){
-        await click('locate-evidence');
+      if(key==='GH1'){
+        const evidence=await p.evaluate(()=>[...document.querySelectorAll('[data-action=locate-evidence]')]
+          .map(n=>n.dataset.id).find(id=>paperById(claims().find(e=>e.id===id).paper_id).local_url));
+        assert(evidence);
+        await click('locate-evidence',evidence);
         await p.frameLocator('#pdf').locator('.page[data-loaded=true] canvas').first().waitFor();
         await p.locator('#closePdf').click();
         await click('step','2A');
-        await click('read-pdf');
+        await click('read-pdf','GH1_P1');
         const frame=p.frameLocator('#paperFrames iframe:not([hidden])');
         await frame.locator('.page[data-loaded=true] canvas').first().waitFor();
         await click('paper-full');
@@ -124,6 +135,8 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
       await click('step','4');
       await p.waitForSelector('[name=rankCandidate]');
       const ids=await p.evaluate(()=>results.rows.slice(0,10).map(r=>r.id));
+      const leaders={NIT:'NIT_2A27',AmDH:'AMDH_A0A3R6RH42',GH1:'GH1_ABE33903.1_Burkholderia-xenovorans-LB400',IRED:'IRED_IR0039'};
+      assert.equal(ids[0],leaders[key]);
       const ranked=require('./demo/'+key+'/ranking.json');
       const fasta=require('node:fs').readFileSync(__dirname+'/demo/'+key+'/candidates.fasta','utf8');
       const input=fasta.split(/^>/m).slice(1).map(x=>x.split(/\s/,1)[0]);
@@ -145,7 +158,7 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
       assert.equal(await p.inputValue('#expCount'),'5');
       await click('exp-confirm');
       assert.equal(await p.locator('[name=activity]').count(),5);
-      if(key==='AroQ'){
+      if(key==='IRED'){
         const batch=await p.evaluate(()=>Demo.read(selected).pending.ids);
         await p.locator('[name=activity]').first().fill('71.5');
         await p.reload();
@@ -165,10 +178,10 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
     await p.waitForSelector('#createForm');
     assert.equal(await p.locator('#scene,canvas').count(),0);
     await click('examples');
-    await click('dataset','C2');
+    await click('dataset','NIT');
     await p.waitForSelector('.substrate-match');
     await p.locator('#createForm button[type=submit]').click();
-    await p.waitForFunction(()=>run?.key==='C2'&&run.count===1561);
+    await p.waitForFunction(()=>run?.key==='NIT'&&run.count===133);
     await click('confirm-task');
     await click('step','2B');
     await p.waitForSelector('select[name=backend]');
@@ -176,27 +189,27 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
     assert(await p.locator('select[name=backend] option[value=esmfold2]').count());
     await click('step','2A');
     await p.waitForSelector('input[name=downloadPaper]');
-    assert.equal(await p.locator('.lit-card').count(),10);
-    assert.equal(await p.locator('[name=downloadPaper]:checked').count(),4);
+    assert.equal(await p.locator('.lit-card').count(),14);
+    assert.equal(await p.locator('[name=downloadPaper]:checked').count(),8);
     await click('download-choice','none');
     assert(await p.locator('[data-action=confirm-download]').isDisabled());
     await click('download-choice','recommended');
     await p.locator('[name=downloadPaper]').nth(1).uncheck();
     await click('confirm-download');
     await p.waitForSelector('[data-action=confirm-papers]:enabled');
-    assert.equal(await p.locator('[name=rulePaper]:checked').count(),3);
+    assert.equal(await p.locator('[name=rulePaper]:checked').count(),7);
     await click('review-downloads');
-    assert.equal(await p.locator('[name=downloadPaper]:checked').count(),3);
+    assert.equal(await p.locator('[name=downloadPaper]:checked').count(),7);
     await click('paper-add');
-    await p.fill('#findPaper input','10.1371/journal.pone.0069125');
+    await p.fill('#findPaper input','10.3390/molecules24234232');
     await p.locator('#findPaper button').click();
     await click('paper-include','0');
     await p.frameLocator('#paperFrames iframe:not([hidden])').locator('.page[data-loaded=true] canvas').first().waitFor();
     await click('paper-close');
-    const sharedId=await p.evaluate(()=>paperCatalog().find(p=>p.doi==='10.1002/pro.70402').id);
-    p.once('dialog',dialog=>dialog.accept());
-    const [upload]=await Promise.all([p.waitForEvent('filechooser'),click('paper-upload',sharedId)]);
-    await upload.setFiles(require.resolve('./demo/articles/PMC12720421.pdf'));
+    const sharedId='NIT_P6';
+    await click('paper-add');
+    const [upload]=await Promise.all([p.waitForEvent('filechooser'),click('paper-new-file')]);
+    await upload.setFiles(require.resolve('./demo/articles/NIT_P6.pdf'));
     await p.frameLocator('#paperFrames iframe:not([hidden])').locator('.page[data-loaded=true] canvas').first().waitFor();
     assert(await p.evaluate(id=>paperById(id).local_url.startsWith('blob:'),sharedId));
     await click('paper-close');

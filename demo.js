@@ -4,16 +4,17 @@ const Demo = (() => {
 
   const prefix='studio.021.',now=()=>Date.now()/1000, datasets=new Map(), inflight=new Map();
   const cases={
-    C2:{name:'乙酸对硝基苯酯',short:'乙酸酯',protein:'PpEST',count:1561,ec:'3.1.1.1',ref:'W6R2Y2',cid:13243},
-    C4:{name:'丁酸对硝基苯酯',short:'丁酸酯',protein:'PpEST',count:1572,ec:'3.1.1.1',ref:'W6R2Y2',cid:75834},
-    C8:{name:'辛酸对硝基苯酯',short:'辛酸酯',protein:'PpEST',count:1547,ec:'3.1.1.1',ref:'W6R2Y2',cid:97416},
-    AroQ:{name:'分支酸',short:'分支酸',protein:'EcCM',count:3074,ec:'5.4.99.5',ref:'P0A9J8',cid:5460312}
+    NIT:{name:"外消旋扁桃腈",protein:"NitA",count:133,ec:"3.5.5.1",ref:"Q5EG61",cid:10758,label:"扁桃腈水解",title:"扁桃腈水解",equation:"外消旋扁桃腈 + 2 水 → 扁桃酸 + 氨",papers:8,groups:10},
+    AmDH:{name:"环己酮",protein:"CfusAmDH",count:73,ec:"1.4.1.28",ref:"S9Q235",cid:7967,partner:"NH₃",label:"胺脱氢酶",title:"环己酮与氨的还原胺化",equation:"环己酮 + 氨 + NAD(P)H + H⁺ → 环己胺 + NAD(P)⁺ + 水",papers:10,groups:12},
+    GH1:{name:"pNPG",protein:"TnBgl1A",count:102,ec:"3.2.1.21",ref:"B9K7M5",cid:92930,label:"pNPG 水解",title:"pNPG 水解",equation:"pNPG + 水 → D-葡萄糖 + 对硝基苯酚",papers:5,groups:9},
+    IRED:{name:"环己酮",protein:"AspRedAm",count:171,ec:"1.5.1.48",ref:"Q2TW47",cid:7967,partner:"CH₃NH₂",label:"亚胺还原酶",title:"环己酮与甲胺的还原胺化",equation:"环己酮 + 甲胺 + NADPH + H⁺ → N-甲基环己胺 + NADP⁺ + 水",papers:4,groups:10}
   };
   const initial=new URLSearchParams(location.search).get('case');
-  let key=Object.hasOwn(cases,initial)?initial:'C2';
+  let key=Object.hasOwn(cases,initial)?initial:'NIT';
   const info=s=>datasets.get(s.key);
-  const path=(k,ref)=>'demo/'+k+'/'+ref+'.cif';
-  const sequenceName=id=>id.slice(0,id.indexOf('_'))+' · '+id.slice(-8);
+  const cifName=(k,ref,state)=>ref+(state&&datasets.get(k)?.scenes.indexOf(state)>0?'-'+state:'')+'.cif';
+  const path=(k,ref,state)=>'demo/'+k+'/'+cifName(k,ref,state);
+  const sequenceName=id=>id.replace('_',' · ');
   function select(k){if(Object.hasOwn(cases,k))key=k;}
   async function asset(name) {
     const response=await fetch('demo/'+name);
@@ -29,23 +30,25 @@ const Demo = (() => {
         const data={related:JSON.parse(related),...JSON.parse(task),...JSON.parse(ranked),fasta,input:parseFasta(fasta)};
         if(data.rows.length+data.failed.length!==data.input.length)throw Error('候选与归档排名数量不一致。');
         data.items=data.rules.flatMap(g=>g.checks);
-        data.scenes=data.task.reference_set.ids.map((ref,i)=>(i?ref+'--':'')+data.task.states[0].id);
+        data.scenes=data.task.states.map(state=>state.id);
         data.structures=data.task.reference_set.ids.map(id=>({id,database:'Model',kind:'predicted',method:'参考复合物',url:''}));
         datasets.set(k,data);return data;
       }).catch(err=>{inflight.delete(k);throw err;}));
     return inflight.get(k);
   }
   async function reference(s,scene){
-    const d=info(s),i=d.scenes.indexOf(scene),ref=s.members[i];
-    if(i<0)throw Error('参考结构尚未就绪。');
-    const cif=await asset(s.key+'/'+ref+'.cif');
-    // All six attached mmCIF files use the same column order.
+    const d=info(s),ref=s.members[0];
+    if(!d.scenes.includes(scene))throw Error('参考结构尚未就绪。');
+    const cif=await asset(s.key+'/'+cifName(s.key,ref,scene));
+    const fields=cif.split('\n').filter(x=>x.startsWith('_atom_site.')).map(x=>x.trim().slice(11));
+    const [name,chain,seq,x,y,z]=['label_atom_id','label_asym_id','auth_seq_id','Cartn_x','Cartn_y','Cartn_z'].map(k=>fields.indexOf(k));
+    if([name,chain,seq,x,y,z].includes(-1))throw Error('参考结构字段不完整。');
     const atoms=cif.split('\n').filter(x=>/^(ATOM|HETATM)\s/.test(x)).map(line=>{
       const v=line.trim().split(/\s+/);
-      return {atom:v[2],chain:v[5],position:+v[8],protein:v[0]==='ATOM',xyz:v.slice(15,18).map(Number)};
+      return {atom:v[name],chain:v[chain],position:+v[seq],protein:v[0]==='ATOM',xyz:[+v[x],+v[y],+v[z]]};
     });
     if(!atoms.length||atoms.some(a=>!a.xyz.every(Number.isFinite)))throw Error('无法读取结构坐标。');
-    return {atoms,state:d.task.states[0].id,scene,reference_accession:ref,backend:'esmfold2'};
+    return {atoms,state:scene,scene,reference_accession:ref,backend:'bioofold2'};
   }
   function record(id){return JSON.parse(localStorage.getItem(prefix+id)||'null');}
   function read(id){
@@ -105,8 +108,6 @@ const Demo = (() => {
     rs.mode=s.mode;rs.phase=s.mode!=='auto'||s.collect?'ready':!s.confirmed?'waiting':t-s.confirmed<3?'discovering':'awaiting_review';
     if(rs.phase!=='ready')rs.members=[];
     r.structures=d.structures;r.preferred_structure=r.structures[0];
-    if(s.key==='AroQ')b.species_zh='大肠杆菌';
-    b.assembly={type:s.key==='AroQ'?'homomer':'monomer',stoichiometry:s.key==='AroQ'?'2':'1'};
     if(age<3)b.function_zh='';
     if(s.edits)Object.assign(result,structuredClone(s.edits));
     Object.assign(result.brief,s.labels);
@@ -187,7 +188,7 @@ const Demo = (() => {
     const workers=p.workers, n=p.structure.complete;
     const all=[{id:s.members[0],title:'参考复合物'},...s.input].map((c,i)=>{
       const status=i<n?'complete':i<n+workers.length?'running':'queued';
-      return {protein:c.id,title:c.title,state:'reactants',attempt:status==='queued'?0:1,status,
+      return {protein:c.id,title:c.title,state:info(s).scenes[0],attempt:status==='queued'?0:1,status,
         phase:workers[i-n]?.status,started_at:status!=='queued'?s.predict:null,finished_at:i<n?s.predict+1+17*(i+1)/(s.input.length+1):null,
         score_status:i>0&&i<=p.scores.complete?'complete':'waiting'};
     }).filter(c=>(!a.status||c.status===a.status)&&matches(c.title+c.protein+c.state,a.query));
@@ -200,11 +201,11 @@ const Demo = (() => {
     const active=s.rules||sampleRules(s),enabled=new Map(active.flatMap(g=>g.checks.filter(c=>c.enabled!==false).map(c=>[c.id,c])));
     const rows=[];
     for(let i=0;i<Math.min(n,s.raw?n:d.rows.length);i++){
-      const [name,score,native,branchRank,ref,coverage,low,groupData,checkData]=d.rows[i%d.rows.length];
+      const [name,score,native,branchRank,ref,coverage,low,groupData,checkData,limitingState]=d.rows[i%d.rows.length];
       const id=s.raw?s.input[i].id:name;
       let cachedChecks,cachedGroups;
       const item={id,title:s.raw?s.input[i].title:sequenceName(id),score,native,rank:i+1,branch_rank:branchRank,
-        reference_accession:ref,coverage,limiting_state:d.task.states[0].id,assignment:{low_confidence:low,basis:'本条参考分支归属置信度较低。'}};
+        reference_accession:ref,coverage,limiting_state:limitingState,assignment:{low_confidence:low,basis:'本条参考分支归属置信度较低。'}};
       if(custom){
         let sum=0,weights=0;
         d.items.forEach((c,j)=>{
@@ -315,8 +316,11 @@ const Demo = (() => {
     zip.file('review.json',JSON.stringify({demo:true,scope:a,rules:s.rules||sampleRules(s),
       papers:sources.filter(p=>s.included.includes(p.id)),rounds:s.rounds},null,2));
 
-    for(const ref of s.members)zip.file('structures/'+ref+'.cif',await asset(s.key+'/'+ref+'.cif'));
-    zip.file('structures/index.csv',csv([['id','reference_template'],...rows.map(x=>[x.id,x.reference_accession+'.cif'])]));
+    for(const scene of info(s).scenes){
+      const name=cifName(s.key,s.members[0],scene);
+      zip.file('structures/'+name,await asset(s.key+'/'+name));
+    }
+    zip.file('structures/index.csv',csv([['id','reference_template'],...rows.map(x=>[x.id,cifName(s.key,x.reference_accession,x.limiting_state)])]));
     const file=await zip.generateAsync({type:'blob',compression:'DEFLATE'});
     const old=downloads.get(s.id);
     if(old)URL.revokeObjectURL(old.file);
@@ -347,7 +351,7 @@ const Demo = (() => {
     const t=now();
     switch(action){
       case 'list_runs':return Object.keys(localStorage).filter(k=>k.startsWith(prefix)).map(k=>record(k.slice(prefix.length)))
-        .filter(s=>!!s.deleted===!!a.deleted).sort((x,y)=>y.created-x.created).map(s=>({
+        .filter(s=>Object.hasOwn(cases,s.key)&&!!s.deleted===!!a.deleted).sort((x,y)=>y.created-x.created).map(s=>({
           id:s.id,revision:s.revision,accession:s.key+' · '+s.members[0],count:s.count,deleted_at:s.deleted,
           equation:`${s.count} 条候选 · ${s.scoreAt?'评分':s.included?'规则':s.collect?'文献':'简报'} · ${new Date(s.created*1000).toLocaleTimeString('zh-CN')}`}));
       case 'get_download_setup':return {configured:true,phase:'ready',message:'本地文献与 PDF 阅读器已就绪。'};
@@ -356,13 +360,16 @@ const Demo = (() => {
 
       case 'resolve_substrate':{
         const q=a.query.trim().toLowerCase();
-        const match=Object.keys(cases).find(k=>[cases[k].name,String(cases[k].cid)].includes(q));
+        const match=Object.keys(cases).find(k=>[cases[k].name.toLowerCase(),String(cases[k].cid)].includes(q));
         const parts=(await load(match||key)).task.brief.reaction.components;
         if(match)return [parts[0]];
         return [parts.find(x=>[x.name,x.display_name,x.smiles,x.formula,x.cid].some(v=>String(v).toLowerCase()===q))||{...parts[0],name:'示例底物 · '+parts[0].name}];
       }
       case 'create_run':{
-        const match=Object.keys(cases).find(k=>cases[k].cid===a.substrates?.[0]?.cid);
+        const keys=Object.keys(cases),cid=a.substrates?.[0]?.cid;
+        const match=keys.find(k=>cases[k].ref===a.accession)
+          ||keys.find(k=>cases[k].ec===a.ec&&cases[k].cid===cid)
+          ||(cases[key].cid===cid?key:keys.find(k=>cases[k].cid===cid));
         return newRun({...a,key:match});
       }
       case 'completed':return newRun(a,a.step||'6');
@@ -419,7 +426,7 @@ const Demo = (() => {
     return snapshot(s);
   }
   async function fill(){
-    const form=el('createForm'),d=await load(key),c=cases[key],components=d.task.brief.reaction.components;
+    const form=el('createForm'),d=await load(key),c=cases[key];
     if(!form.isConnected)return;
     field(form,'ec').value=c.ec;
     const refs=d.task.reference_set.ids;
@@ -436,7 +443,7 @@ const Demo = (() => {
     if(refs.length>1)attach('referenceFile',key+'-references.txt',refs.join('\n'));
     else field(form,'accession').value=c.ref;
     attach('fasta',key+'-candidates.fasta',d.fasta);
-    createSubstrates=[{query:c.name,kind:'auto',cid:c.cid,candidates:[components[0]]}];
+    createSubstrates=d.task.brief.target_substrates.map(x=>({query:x.name,kind:'auto',cid:x.cid,candidates:[x]}));
     el('substrateInputs').innerHTML=substrateInputs();
   }
 

@@ -24,14 +24,6 @@ const shapes={
 // Public PDFs use the published editions credited in demo/articles/README.md.
 // Other documents stay in this browser. Never send a selected file to the server.
 const PaperLibrary=(()=>{
-  const editions={
-    '10.1007/s00253-016-7992-8':'PMC5320007',
-    '10.1002/pro.70402':'PMC12720421',
-    '10.1186/s13068-020-01742-8':'PMC7294632',
-    '10.1371/journal.pone.0069125':'PMC3715468',
-    '10.1074/jbc.273.11.6248':'JBC-273-6248'
-  };
-  const local=location.hostname==='127.0.0.1'&&location.port==='23615';
   const links=new Map();
   const db=new Promise((resolve,reject)=>{
     const req=indexedDB.open('EnzymeScreen.documents',1);
@@ -50,8 +42,7 @@ const PaperLibrary=(()=>{
   }));
   function source(p){
     if(!p.pdf||p.localOnly&&!links.has(p.pdf))return {};
-    const edition=editions[p.doi];
-    const url=links.get(p.pdf)||(edition?'demo/articles/'+edition+'.pdf':local?'papers/'+p.pdf+'.pdf':'');
+    const url=links.get(p.pdf)||(p.edition?'demo/articles/'+p.edition+'.pdf':'');
     return {asset:p.pdf+'.pdf',local_url:url,digest:!url,reading:{status:'read'}};
   }
   function toolbar(){
@@ -90,7 +81,7 @@ const PaperLibrary=(()=>{
       if(new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-')throw Error('文件不是有效的 PDF。');
       let key=await hash(bytes);
       if(expected&&expected!==key)throw Error('文献包校验失败，请重新选择原始文献包。');
-      if(addNew||paper&&!paper.pdf){
+      if(addNew||paper&&(!paper.pdf||paper.pdf.startsWith('record-'))){
         const archived=library.find(p=>p.pdf===key);
         const existing=paperCatalog().find(p=>p.pdf===key);
         if(paper&&archived&&archived.id!==paper.id)throw Error('该 PDF 对应其他文献。');
@@ -171,7 +162,7 @@ const PaperLibrary=(()=>{
         const link=publicationUrl(p)||'https://pubmed.ncbi.nlm.nih.gov/?term='+encodeURIComponent(q);
         return `<article class="subbox stack"><strong>${h(p.title)}</strong>
           <small>${p.unverified?'本地未匹配 · 题录待核对':h([p.journal,p.year,p.doi].filter(Boolean).join(' · '))}</small>
-          <div class="row between">${external(p.doi?'前往出版页':'在 PubMed 检索',link)}
+          <div class="row between">${external(p.doi||p.url?'查阅来源':'在 PubMed 检索',link)}
           ${btn(available?existing?.local_url?'阅读全文':'获取全文':existing?'查看题录':'加入题录','paper-include',i,{kind:'ghost'})}</div></article>`;
       }).join('');
     }catch(error){out.textContent=error.message;}
@@ -180,7 +171,8 @@ const PaperLibrary=(()=>{
     const existing=paperCatalog().find(t=>t.id===p.id);
     if(!existing||!existing.local_url&&source(p).local_url){
       const data={...p};
-      if(!existing?.recommended){
+      if(existing?.recommended)data.recommended=true;
+      else{
         data.recommended=false;
         delete data.reason;delete data.page;
       }
@@ -211,7 +203,6 @@ const Studio=(()=>{
   let lastQuery=location.search,params=new URLSearchParams(lastQuery);
   const isGallery=()=>!run&&params.has('examples');
   const isInput=()=>!run&&params.has('case');
-  const choices={C2:['乙酸酯水解',4,9],C4:['丁酸酯水解',5,10],C8:['辛酸酯水解',7,9],AroQ:['分支酸变位',10,9]};
   const label={1:'FlaskConical','2A':'BookOpen','2B':'Box',3:'ScanLine',4:'ChartNoAxesColumn',5:'FileDown',6:'Beaker'};
   const transition=(node,distance=8)=>{
     if(!node||reduced.matches)return;
@@ -231,16 +222,16 @@ const Studio=(()=>{
     return `<div class="dataset-list" role="group" aria-label="选择数据集">${Object.entries(Demo.cases).map(([k,c])=>
       `<button type="button" data-action="dataset" data-id="${k}" aria-pressed="${Demo.key===k}" class="dataset" title="${c.name}">
         <span class="dataset-line"><b>${k}</b><span>${c.protein}</span><i>${icon('Check',14)}</i></span>
-        <img src="demo/${c.cid}.svg" alt="${c.name}结构式">
-        <span class="dataset-foot"><strong>${choices[k][0]}</strong><small>${c.count.toLocaleString('en-US')} 条</small></span>
+        <span class="dataset-chem"><img src="demo/${c.cid}.svg" alt="${c.name}结构式">${c.partner?'<span>+&nbsp; '+c.partner+'</span>':''}</span>
+        <span class="dataset-foot"><strong>${c.label}</strong><small>${c.count.toLocaleString('en-US')} 条</small></span>
       </button>`).join('')}</div>`;
   }
   function description(){
-    const k=Demo.key,c=Demo.cases[k],data=choices[k];
+    const k=Demo.key,c=Demo.cases[k];
     return `<div class="eyeline"><span>${c.protein}</span><b></b> EC ${c.ec}</div>
-      <h2>${c.name}${k==='AroQ'?'变位':'水解'}</h2>
-      <p class="formula-line">${k==='AroQ'?'分支酸二阴离子 <span>⟶</span> 顺式预苯酸二阴离子':c.short[0]+'酸对硝基苯酯 + 水 <span>⟶</span> '+c.short[0]+'酸根 + 对硝基苯酚 + H⁺'}</p>
-      <div class="case-numbers">${[[c.count,'候选蛋白'],[data[1],'入选文献'],[data[2],'核心规则']].map(([n,t])=>`<div><b>${n.toLocaleString('en-US')}</b><span>${t}</span></div>`).join('')}</div>
+      <h2>${c.title}</h2>
+      <p class="formula-line">${c.equation.replace('→','<span>⟶</span>')}</p>
+      <div class="case-numbers">${[[c.count,'候选蛋白'],[c.papers,'入选文献'],[c.groups,'核心规则']].map(([n,t])=>`<div><b>${n.toLocaleString('en-US')}</b><span>${t}</span></div>`).join('')}</div>
       <div class="actions primary-choice"><button data-action="custom">查看输入 ${icon('ArrowRight',18)}</button></div>`;
   }
   function home(){
@@ -286,8 +277,8 @@ const Studio=(()=>{
     visible=entry.isIntersecting;spin();
   }).observe(scene);
   document.addEventListener('visibilitychange',spin);
-  async function showcase(ref){
-    const k=Demo.key,identity=k+'/'+ref;
+  async function showcase(ref,state){
+    const k=Demo.key,identity=Demo.path(k,ref,state);
     ui.dataset.case=k;
     const badge=el('coverRef');
     if(badge)badge.textContent=ref;
@@ -296,7 +287,7 @@ const Studio=(()=>{
     displayed=identity;
     caption.textContent=ref+' · 参考复合物';
     scene.classList.add('loading');
-    const res=await fetch(Demo.path(k,ref));
+    const res=await fetch(identity);
     if(!res.ok)throw Error('未读取参考结构');
     const cif=await res.text();
     if(token!==myToken)return;
@@ -306,19 +297,20 @@ const Studio=(()=>{
       model.setBackgroundColor('#ebf5ff',0);
     }
     model.clear();model.addModel(cif,'cif');
-    const palette={C2:['#2654d9','#3e84ff','#48cbe7','#2457cd'],C4:['#007f9a','#19afaa','#55d9c0','#158dc2'],
-      C8:['#7151d4','#9871fb','#678dff','#9badff'],AroQ:['#e56942','#f99936','#3575da','#2ac2d5']}[k];
-    const colorfunc=a=>palette[k==='AroQ'?(a.chain==='B'?2:0)+(Number(a.resi)>55?1:0):Math.min(3,Math.floor(Number(a.resi)/46))];
+    const palette={NIT:['#2654d9','#3e84ff','#48cbe7','#2457cd'],AmDH:['#007f9a','#19afaa','#55d9c0','#158dc2'],
+      GH1:['#7151d4','#9871fb','#678dff','#9badff'],IRED:['#e56942','#f99936','#3575da','#2ac2d5']}[k];
+    const length=Math.max(...model.getModel().selectedAtoms({atom:'CA'}).map(a=>Number(a.resi)),1);
+    const colorfunc=a=>palette[Math.min(3,Math.floor((Number(a.resi)-1)*4/length))];
     model.setStyle({hetflag:false},{cartoon:{colorfunc,style:'oval',thickness:.55,arrows:true}});
     model.setStyle({hetflag:true},{stick:{radius:.27,colorscheme:'orangeCarbon'},sphere:{scale:.26,colorscheme:'orangeCarbon'}});
-    model.zoomTo();model.rotate({C2:22,C4:86,C8:140,AroQ:65}[k],'y');model.rotate(-18,'x');
+    model.zoomTo();model.rotate({NIT:22,AmDH:86,GH1:140,IRED:65}[k],'y');model.rotate(-18,'x');
     model.zoom(1.08);model.render();
     scene.classList.remove('loading');transition(canvas,4);spin();
   }
-  function showModel(ref=Demo.cases[Demo.key].ref){
+  function showModel(ref=Demo.cases[Demo.key].ref,state){
     const key=Demo.key;
-    showcase(ref).catch(()=>{
-      if(displayed!==key+'/'+ref)return;
+    showcase(ref,state).catch(()=>{
+      if(displayed!==Demo.path(key,ref,state))return;
       cancelAnimationFrame(animation);displayed=null;
       model?.destroy?.();model=null;
       canvas.innerHTML=`<img class="fallback" src="demo/${Demo.cases[key].cid}.svg" alt="底物结构式">`;
@@ -356,17 +348,17 @@ const Studio=(()=>{
   function after(same){
     document.querySelectorAll('#steps button').forEach(b=>{b.querySelector('.step-no').innerHTML=icon(label[b.dataset.id]);});
     const key=Demo.key;
-    if(run)el('runContext').insertAdjacentHTML('afterbegin',`<span class="case-tag">${key} · ${choices[key][0]}</span>`);
+    if(run)el('runContext').insertAdjacentHTML('afterbegin',`<span class="case-tag">${key} · ${Demo.cases[key].label}</span>`);
     const heading=el('content').querySelector(run?'.hero,.entry-heading':'.showcase');
     if(heading){
       if(heading.classList.contains('showcase'))heading.prepend(scene);
       else {
         heading.classList.add('cover');
         if(heading.classList.contains('hero'))heading.insertAdjacentHTML('afterbegin',
-          `<div class="cover-label">${key}<i></i>${choices[key][0]}<i></i><span id="coverRef">${Demo.cases[key].ref}</span></div>`);
+          `<div class="cover-label">${key}<i></i>${Demo.cases[key].label}<i></i><span id="coverRef">${Demo.cases[key].ref}</span></div>`);
         heading.append(scene);
       }
-      showModel(run&&current==='3'&&referenceState?referenceScene(referenceState).accession:undefined);
+      showModel(undefined,run&&current==='3'?referenceState:'');
     }else spin();
     cardStates(same);
     if(!same)transition(heading||el('content'));
@@ -422,7 +414,7 @@ const Studio=(()=>{
   function digest(p,locator){
     const dialog=el('viewer');el('readerTitle').textContent=p.title;
     el('pdf').hidden=true;el('readerText').hidden=false;el('pdfLink').hidden=false;el('pdfLink').href=paperUrl(p);
-    el('readerText').innerHTML=section('归档证据',`<div class="row"><button id="bindPaper" type="button">打开本机 PDF</button></div>`+text(p.research_summary)+claims().filter(e=>e.paper_id===p.id).map(e=>text('原文第 '+e.page+' 页 · '+e.claim)).join(''));
+    el('readerText').innerHTML=section('归档证据',`<div class="row"><button id="bindPaper" type="button">打开本机 PDF</button></div>`+text(p.research_summary)+claims().filter(e=>e.paper_id===p.id).map(e=>text(locatorLabel(e.locator)+' · '+e.claim)).join(''));
     el('bindPaper').onclick=()=>{dialog.close();PaperLibrary.choose(p,locator);};
     if(!dialog.open)dialog.showModal();
   }
