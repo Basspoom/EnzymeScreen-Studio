@@ -14,20 +14,56 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
     p.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url());});
     const click=(action,id)=>p.locator(`[data-action="${action}"]${id?'[data-id="'+id+'"]':''}`).first().click();
     const picks='input[name=experimentPick]';
+    const checkCopy=async()=>{
+      assert.doesNotMatch(await p.title()+await p.locator('body').innerText(),/0\.2\.1|演示|快速查看|拖动旋转/);
+      assert.equal(await p.locator('.shortcut,.spin,.scene-hint,[data-action=skin]').count(),0);
+    };
+    const checkWidth=async()=>{
+      for(const width of [320,390,768,1024,1440,1920,2560,1440]){
+        await p.setViewportSize({width,height:920});
+        assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow at '+width);
+      }
+    };
     await p.goto(base+'?ui=classic');
-    await p.waitForSelector('.gallery');
-    assert.equal(await p.locator('[data-action=skin]').count(),0);
+    await p.waitForSelector('#createForm');
+    await checkCopy();
     await p.goto(base);
-    await p.waitForSelector('#molecule canvas');
-    for(const width of [360,768,1280,1920,1440]){
-      await p.setViewportSize({width,height:920});
-      assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    }
+    await p.waitForSelector('#createForm');
+    assert.equal(await p.locator('#scene,.dataset,canvas').count(),0);
+    assert.equal(await p.inputValue('[name=ec]'),'');
+    await checkWidth();
+    await click('examples');
+    await p.waitForSelector('#scene.spinning canvas');
+    await checkWidth();
     assert.equal(await p.locator('.dataset').count(),4);
+    assert.deepEqual(await p.locator('.primary-choice button').allTextContents().then(a=>a.map(x=>x.trim())),['开始运行','查看输入','查看结果']);
+    const box=await p.locator('#molecule').boundingBox();
+    await p.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    await p.mouse.down();
+    await p.mouse.move(box.x+30,box.y+60,{steps:5});
+    await p.waitForSelector('#scene:not(.spinning)');
+    await p.mouse.move(5,5);
+    await p.mouse.up();
+    await p.waitForSelector('#scene.spinning');
     for(const [key,expected] of Object.entries(cases)){
       await click('dataset',key);
-      await p.waitForSelector('#scene:not(.loading) canvas');
-      await click('demo-ready','3');
+      await p.waitForSelector('#scene.spinning:not(.loading) canvas');
+      await checkCopy();
+      await click('custom');
+      await p.waitForSelector('.substrate-match');
+      assert.equal(await p.locator('#scene').count(),0);
+      assert.equal(await p.locator('#fastaName').innerText(),key+'-candidates.fasta');
+      const refs=require('./demo/'+key+'/task.json').task.reference_set.ids;
+      assert.deepEqual(await p.evaluate(async()=>document.querySelector('[name=referenceFile]')?
+        (await document.querySelector('[name=referenceFile]').files[0].text()).split('\n'):[document.querySelector('[name=accession]').value]),refs);
+      await checkWidth();
+      await p.goBack();
+      await p.waitForSelector('.dataset[aria-pressed=true][data-id="'+key+'"]');
+      await click('results');
+      await p.waitForSelector('#reportScores .hist');
+      await checkCopy();
+      assert.equal(await p.evaluate(()=>run.key),key);
+      await click('step','3');
       await p.waitForFunction(()=>referenceCache[referenceState]);
       const scenes=await p.evaluate(()=>run.reference_preview);
       assert.deepEqual(await p.evaluate(()=>[run.count,Demo.rank(Demo.read(selected)).length,run.papers.length,
@@ -59,8 +95,7 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
         await click('paper-full');
         await click('paper-close');
       }
-      await p.locator('#goHome').click();
-      await click('demo-ready','4');
+      await click('step','4');
       await p.waitForSelector('[name=rankCandidate]');
       const ids=await p.evaluate(()=>results.rows.slice(0,10).map(r=>r.id));
       const ranked=require('./demo/'+key+'/ranking.json');
@@ -97,8 +132,16 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
           assert.equal(await p.locator(picks).count(),0);
         }
       }
-      await p.locator('#goHome').click();
+      await checkCopy();
+      await click('examples');
     }
+    await click('start-case');
+    await p.waitForSelector('.cover #molecule canvas');
+    await p.waitForFunction(()=>run?.key==='AroQ'&&!run.task_ok);
+    await p.locator('#goHome').click();
+    await p.waitForSelector('#createForm');
+    assert.equal(await p.locator('#scene,canvas').count(),0);
+    await click('examples');
     await click('dataset','C2');
     await click('custom');
     await p.waitForFunction(()=>document.querySelector('[name=fasta]').files.length);
@@ -109,6 +152,7 @@ const cases = {C2:[1561,1560,4,9,26], C4:[1572,1570,5,10,24], C8:[1547,1546,7,9,
     await p.waitForSelector('select[name=backend]');
     assert.equal(await p.inputValue('select[name=backend]'),'bioofold2');
     assert(await p.locator('select[name=backend] option[value=esmfold2]').count());
+    await checkCopy();
     assert.deepEqual(errors,[]);
     console.log('All four case previews passed.');
   }finally{await browser.close();}

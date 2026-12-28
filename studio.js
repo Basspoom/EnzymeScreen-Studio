@@ -1,12 +1,10 @@
 'use strict';
 // Lucide icons, see vendor/lucide-LICENSE.txt
 const shapes={
+ "Plus": '<path d="M12 5v14M5 12h14"/>',
+ "Upload": '<path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
  "ArrowRight": "<path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/>",
- "ChevronRight": "<path d=\"m9 18 6-6-6-6\"/>",
  "Check": "<path d=\"M20 6 9 17l-5-5\"/>",
- "Rotate3d": "<path d=\"M16.466 7.5C15.643 4.237 13.952 2 12 2 9.239 2 7 6.477 7 12s2.239 10 5 10c.342 0 .677-.069 1-.2\"/><path d=\"m15.194 13.707 3.814 1.86-1.86 3.814\"/><path d=\"M19 15.57c-1.804.885-4.274 1.43-7 1.43-5.523 0-10-2.239-10-5s4.477-5 10-5c4.838 0 8.873 1.718 9.8 4\"/>",
- "Pause": "<rect x=\"14\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/><rect x=\"5\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/>",
- "Play": "<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"/>",
  "RefreshCw": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/>",
  "Download": "<path d=\"M12 15V3\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><path d=\"m7 10 5 5 5-5\"/>",
  "Settings2": "<path d=\"M14 17H5\"/><path d=\"M19 7h-9\"/><circle cx=\"17\" cy=\"17\" r=\"3\"/><circle cx=\"7\" cy=\"7\" r=\"3\"/>",
@@ -57,7 +55,7 @@ const PaperLibrary=(()=>{
   }
   function toolbar(){
     return `<div class="paper-import"><button class="ghost" data-action="paper-bundle">导入本机文献</button>
-      <small>可选择已下载的 PDF 或文献包 ZIP，仅保存在此浏览器。</small>
+      <small>PDF 或 ZIP · 仅保存在此浏览器</small>
       ${links.size?`<button class="link-like" data-action="paper-forget">清除本机导入的 ${links.size} 篇</button>`:''}</div>`;
   }
   async function commit(items){
@@ -120,7 +118,7 @@ const PaperLibrary=(()=>{
     input.click();
   }
   async function forget(){
-    if(confirm('仅清除当前浏览器内导入的 PDF，保留演示任务及磁盘上的原件。继续吗？')){
+    if(confirm('仅清除当前浏览器内导入的 PDF，保留任务及磁盘上的原件。继续吗？')){
       await commit(null);return '已清除本机导入的 PDF。';
     }
   }
@@ -131,12 +129,13 @@ const Studio=(()=>{
   const icon=(name,size=18)=>`<svg class="sym" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${shapes[name]}</svg>`;
   const ui=document.documentElement;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  let custom=false,spinning=!reduced.matches;
   let model,animation,displayed,visible=false,token=0;
-  const isGallery=()=>!custom;
+  const pointers=new Set();
+  let lastQuery=location.search,params=new URLSearchParams(lastQuery);
+  const isGallery=()=>!run&&params.has('case')&&!isInput();
+  const isInput=()=>!run&&params.has('input');
   const choices={C2:['乙酸酯水解',4,9],C4:['丁酸酯水解',5,10],C8:['辛酸酯水解',7,9],AroQ:['分支酸变位',10,9]};
   const label={1:'FlaskConical','2A':'BookOpen','2B':'Box',3:'ScanLine',4:'ChartNoAxesColumn',5:'FileDown',6:'Beaker'};
-  const shortcuts=[['3','ScanLine','规则审核'],['4','ChartNoAxesColumn','评分排名'],['6','FlaskConical','实验反馈']];
   const transition=(node,distance=8)=>{
     if(!node||reduced.matches)return;
     node.getAnimations().forEach(effect=>effect.cancel());
@@ -144,9 +143,9 @@ const Studio=(()=>{
       {duration:390,easing:'cubic-bezier(.2,.74,.21,1)'});
   };
   function setupHeader(){
-    for(const [q,name,title] of [['#reload','RefreshCw','刷新'],['#goHome','Grid2x2','工作台'],['[data-action=download-setup]','Settings2','下载工具'],['[data-action=trash-open]','Trash2','回收站']]){
+    for(const [q,name,title] of [['#reload','RefreshCw','刷新'],['#goHome','Plus','新建任务'],['#examples','Grid2x2','示例'],['[data-action=download-setup]','Settings2','下载工具'],['[data-action=trash-open]','Trash2','回收站']]){
       const b=document.querySelector(q);
-      b.innerHTML=icon(name)+(q==='#goHome'?title:'');
+      b.innerHTML=icon(name)+(['#goHome','#examples'].includes(q)?title:'');
       b.title=title;b.setAttribute('aria-label',title);
     }
   }
@@ -165,43 +164,29 @@ const Studio=(()=>{
       <h2>${c.name}${k==='AroQ'?'变位':'水解'}</h2>
       <p class="formula-line">${k==='AroQ'?'分支酸二阴离子 <span>⟶</span> 顺式预苯酸二阴离子':c.short[0]+'酸对硝基苯酯 + 水 <span>⟶</span> '+c.short[0]+'酸根 + 对硝基苯酚 + H⁺'}</p>
       <div class="case-numbers">${[[c.count,'候选蛋白'],[data[1],'入选文献'],[data[2],'核心规则']].map(([n,t])=>`<div><b>${n.toLocaleString('en-US')}</b><span>${t}</span></div>`).join('')}</div>
-      <div class="actions primary-choice"><button data-action="start-case">开始完整演示 ${icon('ArrowRight',18)}</button>
-        <button class="ghost" data-action="custom">${icon('SlidersHorizontal',16)} 编辑输入</button></div>`;
+      <div class="actions primary-choice"><button data-action="start-case">开始运行 ${icon('ArrowRight',18)}</button>
+        <button class="ghost" data-action="custom">${icon('SlidersHorizontal',16)} 查看输入</button>
+        <button class="ghost" data-action="results">${icon('ChartNoAxesColumn',16)} 查看结果</button></div>`;
   }
   function home(){
-    const k=Demo.key;
-    if(isGallery())return `<div class="gallery">
-      <div class="gallery-top"><h2>选择数据集</h2><a id="fastaLink" download href="demo/${k}/candidates.fasta">${icon('Download',16)} 下载候选 FASTA</a></div>
+    if(!isGallery())return taskInput(isInput());
+    return `<div class="gallery">
+      <div class="gallery-top"><h2>选择示例</h2></div>
       ${picker()}
-      <section class="showcase">
-        <div class="description" id="description">${description()}</div>
-        <div class="shortcut"><span>快速查看</span>${shortcuts.map(([id,i,t])=>`<button data-action="demo-ready" data-id="${id}">${icon(i,18)}${t}${icon('ChevronRight',15)}</button>`).join('')}</div>
-      </section>
-      <div class="gallery-note">${icon('Layers3',16)} 评分采用 0.2.1 归档结果。检索、预测进度与实验反馈为演示。任务保存在本机浏览器。</div>
+      <section class="showcase"><div class="description" id="description">${description()}</div></section>
     </div>`;
-    return hero('新建筛选任务','','可直接填入示例，或替换候选序列体验任务输入。')
-      +section('演示数据集',`<div class="actions">${Object.keys(choices).map(id=>btn(id+' · '+choices[id][0],'dataset',id,{kind:'ghost',pressed:id===k})).join('')}</div>
-      <small>${Demo.cases[k].count.toLocaleString('en-US')} 条候选 · ${choices[k][1]} 篇文献 · ${choices[k][2]} 条核心规则　<a download href="demo/${k}/candidates.fasta">下载 FASTA</a></small>
-      <div class="actions">${btn('填入示例','demo-fill')}${shortcuts.map(([id,,title])=>btn(title,'demo-ready',id,{kind:'ghost'})).join('')}${btn('返回工作台','home','',{kind:'ghost'})}</div>
-      <small>自定义输入沿用所选案例的归档结构与证据，仅演示流程。</small>`,'demo-intro');
   }
   // Reuse one WebGL canvas through polling renders and step changes.
   const scene=document.createElement('div');
   scene.className='scene';scene.id='scene';
   scene.innerHTML=`<div class="orbit"></div><div id="molecule" role="img" aria-label="可旋转的三维参考复合物"></div>
-          <div class="scene-ref"><b></b><span id="structureName"></span></div>
-          <span class="scene-hint">${icon('Rotate3d',17)} 拖动旋转 · 滚轮缩放</span>
-          <button class="spin" data-action="spin" aria-label="旋转控制"></button>
-        `;
-  const canvas=scene.querySelector('#molecule'),control=scene.querySelector('.spin');
+          <div class="scene-ref"><b></b><span id="structureName"></span></div>`;
+  const canvas=scene.querySelector('#molecule');
   const caption=scene.querySelector('#structureName');
   function spin(){
     cancelAnimationFrame(animation);
-    const live=spinning&&visible&&!document.hidden&&model&&scene.isConnected;
+    const live=!pointers.size&&visible&&!document.hidden&&model&&scene.isConnected;
     scene.classList.toggle('spinning',!!live);
-    control.innerHTML=icon(spinning?'Pause':'Play',16);
-    control.title=spinning?'暂停旋转':'自动旋转';
-    control.setAttribute('aria-label',control.title);
     if(!live)return;
     let last=performance.now();
     function draw(time){
@@ -210,7 +195,15 @@ const Studio=(()=>{
     }
     animation=requestAnimationFrame(draw);
   }
-  canvas.addEventListener('pointerdown',()=>{spinning=false;spin();},{capture:true});
+  canvas.addEventListener('pointerdown',e=>{
+    pointers.add(e.pointerId);
+    spin();
+  },true);
+  function release(e){
+    if(pointers.delete(e.pointerId)&&!pointers.size)spin();
+  }
+  for(const event of ['pointerup','pointercancel'])window.addEventListener(event,release,true);
+  window.addEventListener('blur',()=>{pointers.clear();spin();});
   new ResizeObserver(()=>{
     if(model&&canvas.clientWidth&&canvas.clientHeight){model.resize();model.render();}
   }).observe(canvas);
@@ -218,11 +211,10 @@ const Studio=(()=>{
     visible=entry.isIntersecting;spin();
   }).observe(scene);
   document.addEventListener('visibilitychange',spin);
-  reduced.addEventListener('change',()=>{spinning=!reduced.matches;spin();});
   async function showcase(){
     const k=Demo.key,c=Demo.cases[k];
     ui.dataset.case=k;
-    if(displayed===k)return;
+    if(displayed===k){spin();return;}
     const myToken=++token;
     displayed=k;
     caption.textContent=c.ref+' · 参考复合物';
@@ -243,30 +235,33 @@ const Studio=(()=>{
     model.setStyle({hetflag:false},{cartoon:{colorfunc,style:'oval',thickness:.55,arrows:true}});
     model.setStyle({hetflag:true},{stick:{radius:.27,colorscheme:'orangeCarbon'},sphere:{scale:.26,colorscheme:'orangeCarbon'}});
     model.zoomTo();model.rotate({C2:22,C4:86,C8:140,AroQ:65}[k],'y');model.rotate(-18,'x');
-    model.zoom(1.08);model.render();control.hidden=false;
+    model.zoom(1.08);model.render();
     scene.classList.remove('loading');transition(canvas,4);spin();
   }
   function showModel(){
     const key=Demo.key;
     showcase().catch(()=>{
       if(key!==Demo.key)return;
-      cancelAnimationFrame(animation);
+      cancelAnimationFrame(animation);displayed=null;
       model?.destroy?.();model=null;
       canvas.innerHTML=`<img class="fallback" src="demo/${Demo.cases[key].cid}.svg" alt="底物结构式">`;
-      scene.classList.remove('loading','spinning');caption.textContent='底物二维结构';control.hidden=true;
+      scene.classList.remove('loading','spinning');caption.textContent='底物二维结构';
     });
   }
   let previousPapers=new Set();
   function before(){
     if(current==='2A')previousPapers=new Set([...document.querySelectorAll('.paper-choice')].map(e=>e.value));
     ui.classList.toggle('creating',!run);
+    el('goHome').hidden=!run&&!isGallery()&&!isInput();
+    el('examples').hidden=isGallery();
+    el('reload').hidden=!run;
     ui.dataset.case=run?.key||Demo.key;
   }
   function after(same){
     document.querySelectorAll('#steps button').forEach(b=>{b.querySelector('.step-no').innerHTML=icon(label[b.dataset.id]);});
     const key=Demo.key;
     if(run)el('runContext').insertAdjacentHTML('afterbegin',`<span class="case-tag">${key} · ${choices[key][0]}</span>`);
-    const heading=el('content').querySelector('.showcase,.hero,.entry-heading');
+    const heading=el('content').querySelector(run?'.hero,.entry-heading':'.showcase');
     if(heading){
       if(heading.classList.contains('showcase'))heading.prepend(scene);
       else {
@@ -277,43 +272,55 @@ const Studio=(()=>{
       }
       showModel();
     }
+    if(!heading)spin();
     if(!same)transition(heading||el('content'));
     if(current==='2A'&&same)for(const paper of document.querySelectorAll('.paper-choice')){
       if(!previousPapers.has(paper.value))transition(paper.closest('.lit-card'),15);
     }
   }
-  function route(query){
-    history.replaceState(null,'',query);
+  function navigateHistory(){
+    if(location.search===lastQuery)return;
+    if(!canLeave()){route(lastQuery,true);return;}
+    loadLocation().catch(locationError);
   }
-  const instant=new Set(['dataset','spin']);
+  function route(query,push=false){
+    history[push?'pushState':'replaceState'](null,'',query);
+    lastQuery=location.search;
+    params=new URLSearchParams(lastQuery);
+  }
+  async function openCase(step,push=true){
+    const created=step?await api('completed',{step}):await api('start_case',{key:Demo.key});
+    await refreshList();
+    await openRun(created.id,step,{push});
+  }
+  const instant=new Set(['dataset']);
+  const canLeave=()=>!rulesDraft?.dirty||confirm('离开任务将放弃未保存的规则修改，继续吗？');
+  async function leaveTask(page=''){
+    if(!page&&!run&&!isGallery()&&!isInput())return;
+    if(!canLeave())return;
+    await openRun('','1',{page,push:!!page});
+  }
   const handlers={
     dataset(k){
-      if(run||busy)return;
-      if(Demo.key===k){if(!isGallery())void act(()=>Demo.fill());return;}
+      if(!isGallery()||busy||Demo.key===k)return;
       Demo.select(k);
-      if(!isGallery()){route('?case='+encodeURIComponent(k));render();void act(()=>Demo.fill());return;}
       document.querySelectorAll('.dataset').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===k)));
       el('description').innerHTML=description();transition(el('description'),6);
-      el('fastaLink').href='demo/'+k+'/candidates.fasta';showModel();
+      showModel();
       route('?case='+encodeURIComponent(k));
     },
-    spin(){spinning=!spinning;spin();},
-    async home(){
-      if(rulesDraft?.dirty&&!confirm('离开任务将放弃未保存的规则修改，继续吗？'))return;
-      custom=false;await openRun('');window.scrollTo(0,0);
-    },
-    async custom(){custom=true;render();await Demo.fill();window.scrollTo(0,0);},
-    async 'start-case'(){
-      const created=await api('start_case',{key:Demo.key});
-      await refreshList();await openRun(created.id);window.scrollTo(0,0);
-    }
+    home:()=>leaveTask(),
+    examples:()=>leaveTask('examples'),
+    custom:()=>leaveTask('input'),
+    results:()=>openCase('5'),
+    'start-case':()=>openCase()
   };
   function digest(p,locator){
     const dialog=el('viewer');el('readerTitle').textContent=p.title;
     el('pdf').hidden=true;el('readerText').hidden=false;el('pdfLink').hidden=false;el('pdfLink').href=paperUrl(p);
-    el('readerText').innerHTML=section('归档证据',`<div class="row"><button id="bindPaper" type="button">打开本机 PDF</button><small>选择已下载的原文，可在此处阅读。</small></div>`+text(p.research_summary)+claims().filter(e=>e.paper_id===p.id).map(e=>text('原文第 '+e.page+' 页 · '+e.claim)).join(''));
+    el('readerText').innerHTML=section('归档证据',`<div class="row"><button id="bindPaper" type="button">打开本机 PDF</button></div>`+text(p.research_summary)+claims().filter(e=>e.paper_id===p.id).map(e=>text('原文第 '+e.page+' 页 · '+e.claim)).join(''));
     el('bindPaper').onclick=()=>{dialog.close();PaperLibrary.choose(p,locator);};
     if(!dialog.open)dialog.showModal();
   }
-  return {instant,route,actions:handlers,before,after,home,isGallery,digest};
+  return {instant,route,navigateHistory,canLeave,openCase,actions:handlers,before,after,home,icon,digest};
 })();

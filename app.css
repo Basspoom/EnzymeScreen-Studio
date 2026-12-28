@@ -672,9 +672,6 @@ progress.is-active::-moz-progress-bar { background:repeating-linear-gradient(110
 .reference-inventory tr + tr { border-top: 1px solid #d8e3e5; }
 #referencePreview { font-size: .9em; margin-top: .35rem; overflow-wrap: anywhere; }
 
-/* Local demonstration and experimental feedback reuse the 0.2.1 controls and palette. */
-.demo-intro { background:linear-gradient(100deg,#f4faf8,#fff); }
-.demo-intro h3 { margin-bottom:3px; }
 .exp-tools { align-items:end; }
 .exp-tools label:first-child { width:7rem; }
 .exp-tools label:nth-child(3) { flex:1 1 180px; }

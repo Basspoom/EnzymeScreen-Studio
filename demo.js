@@ -23,7 +23,7 @@ const Demo = (() => {
 
   async function load(k){
     await PaperLibrary.ready;
-    if(!Object.hasOwn(cases,k))throw Error('无效的演示数据集。');
+    if(!Object.hasOwn(cases,k))throw Error('无效的数据集。');
     if(!inflight.has(k))inflight.set(k,Promise.all(['task.json','ranking.json','candidates.fasta'].map(n=>asset(k+'/'+n)))
       .then(([task,ranked,fasta])=>{
         const data={...JSON.parse(task),...JSON.parse(ranked),fasta,input:parseFasta(fasta)};
@@ -44,7 +44,7 @@ const Demo = (() => {
       const v=line.trim().split(/\s+/);
       return {atom:v[2],chain:v[5],position:+v[8],protein:v[0]==='ATOM',xyz:v.slice(15,18).map(Number)};
     });
-    if(!atoms.length||atoms.some(a=>!a.xyz.every(Number.isFinite)))throw Error('无法读取演示坐标。');
+    if(!atoms.length||atoms.some(a=>!a.xyz.every(Number.isFinite)))throw Error('无法读取结构坐标。');
     return {atoms,state:d.task.states[0].id,scene,reference_accession:ref,backend:s.key+' · 参考模型'};
   }
   function record(id){return JSON.parse(localStorage.getItem(prefix+id)||'null');}
@@ -68,7 +68,7 @@ const Demo = (() => {
       else if(ids.includes(id))duplicate_rows.push(i+1);
       else ids.push(id);
     });
-    return {ids,invalid_rows,duplicate_rows,recommended:Object.fromEntries(ids.slice(0,10).map(x=>[x,'演示名单']))};
+    return {ids,invalid_rows,duplicate_rows,recommended:Object.fromEntries(ids.slice(0,10).map(x=>[x,'参考名单']))};
   }
   function parseFasta(raw){
     const ids=new Set();
@@ -283,10 +283,10 @@ const Demo = (() => {
   function report(s){
     const catalog=info(s).papers,taskData=task(s,now()),rules=s.rules||sampleRules(s),rows=rank(s);
     return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+
-      '<title>酶筛选 · 示例报告</title><style>body{font:16px/1.7 system-ui;max-width:920px;margin:4% auto;padding:16px;color:#162c36}h2{color:#096d62}table{width:100%;border-collapse:collapse}th,td{text-align:left;border-bottom:1px solid #d8e2e9;padding:8px}small{color:#526875}</style>'+
-      `<small>酶筛选 · 0.2.1 · 演示数据</small><h1>${h(taskData.reference.protein_name_zh)} · 筛选报告</h1>
+      '<title>酶筛选 · 筛选报告</title><style>body{font:16px/1.7 system-ui;max-width:920px;margin:4% auto;padding:16px;color:#162c36}h2{color:#096d62}table{width:100%;border-collapse:collapse}th,td{text-align:left;border-bottom:1px solid #d8e2e9;padding:8px}small{color:#526875}</style>'+
+      `<h1>${h(taskData.reference.protein_name_zh)} · 筛选报告</h1>
 
-      <p>${h(taskData.equation)} · ${h(s.members.join(' / '))}</p><p>${s.rules||s.raw||s.included.length!==catalog.length?'交互模拟评分':'0.2.1 归档排序'} · 实验反馈为演示数据</p>
+      <p>${h(taskData.equation)} · ${h(s.members.join(' / '))}</p><p>${s.rules||s.raw||s.included.length!==catalog.length?'基于归档数据重排':'归档评分'} · ${h(s.key)} · 未执行新预测</p>
       <h2>入选文献</h2>${catalog.filter(p=>s.included.includes(p.id)).map(p=>`<p>${external(p.title,publicationUrl(p))} · PDF 第 ${p.page} 页</p>`).join('')}
       <h2>机制规则</h2>${rules.map(g=>`<h3>${h(g.title)}</h3>${g.checks.map(c=>`<p>${h(c.description)} · ${c.enabled===false?'未启用':(100*c.weight).toFixed(2)+'%'}</p>`).join('')}`).join('')}
       <h2>候选排名</h2><table><tr><th>排名</th><th>蛋白 ID</th><th>排序分</th><th>原始分</th></tr>${rows.map(x=>`<tr><td>${x.rank}</td><td>${h(x.id)}</td><td>${x.score.toFixed(4)}</td><td>${x.native.toFixed(4)}</td></tr>`).join('')}</table>
@@ -342,16 +342,21 @@ const Demo = (() => {
         .filter(s=>!!s.deleted===!!a.deleted).sort((x,y)=>y.created-x.created).map(s=>({
           id:s.id,revision:s.revision,accession:s.key+' · '+s.members[0],count:s.count,deleted_at:s.deleted,
           equation:`${s.count} 条候选 · ${s.scoreAt?'评分':s.included?'规则':s.collect?'文献':'简报'} · ${new Date(s.created*1000).toLocaleTimeString('zh-CN')}`}));
-      case 'get_download_setup':return {configured:true,phase:'ready',message:'演示仅查看随任务归档的资料。演示无需登录，不会提交任何账户信息。'};
-      case 'configure_download_tools':return {configured:true,phase:'ready',message:a.login?'演示已模拟登录，不会连接外部服务。':'本地文献与 PDF 阅读器已就绪。'};
+      case 'get_download_setup':return {configured:true,phase:'ready',message:'本地文献与 PDF 阅读器已就绪。'};
+      case 'configure_download_tools':return {configured:true,phase:'ready',message:a.login?'登录预览完成，未连接外部服务。':'本地文献与 PDF 阅读器已就绪。'};
       case 'preview_references':return parseRefs(a.reference_ids);
 
       case 'resolve_substrate':{
-        const parts=(await load(key)).task.brief.reaction.components;
         const q=a.query.trim().toLowerCase();
+        const match=Object.keys(cases).find(k=>[cases[k].name,String(cases[k].cid)].includes(q));
+        const parts=(await load(match||key)).task.brief.reaction.components;
+        if(match)return [parts[0]];
         return [parts.find(x=>[x.name,x.display_name,x.smiles,x.formula,x.cid].some(v=>String(v).toLowerCase()===q))||{...parts[0],name:'示例底物 · '+parts[0].name}];
       }
-      case 'create_run':return newRun(a);
+      case 'create_run':{
+        const match=Object.keys(cases).find(k=>cases[k].cid===a.substrates?.[0]?.cid);
+        return newRun({...a,key:match});
+      }
       case 'completed':return newRun(a,a.step||'6');
       case 'start_case':return newRun(a);
     }
@@ -381,7 +386,7 @@ const Demo = (() => {
 
       case 'get_reference':return reference(s,a.state);
       case 'revise_rules':
-        s={...s,id:'demo-'+Date.now(),scoreAt:null,rounds:[],pending:null,updated:t};
+        s={...s,id:s.key+'-'+Date.now(),scoreAt:null,rounds:[],pending:null,updated:t};
         // fall through: a revision is a new task, preserving the old round history.
       case 'save_rules':validate(a.groups);s.rules=a.groups;break;
       case 'preview_rules':return snapshot(s,t);
@@ -391,22 +396,30 @@ const Demo = (() => {
       case 'get_results':return scores(s,a,p);
       case 'start_export':await pack(s,a);return downloadState(s.id,now());
       case 'get_export':return downloadState(s.id,t);
-      default:throw Error('当前演示未包含此项操作。');
+      default:throw Error('此操作暂不可用。');
     }
     s.revision++;
     save(s);
     return snapshot(s);
   }
   async function fill(){
-    const d=await load(key),c=cases[key],components=d.task.brief.reaction.components;
-    const form=el('createForm');
+    const form=el('createForm'),d=await load(key),c=cases[key],components=d.task.brief.reaction.components;
+    if(!form.isConnected)return;
     field(form,'ec').value=c.ec;
-    field(form,'referenceMode').value='single';
-    el('referenceInput').innerHTML=referenceInput('single');
-    field(form,'accession').value=c.ref;
-    const files=new DataTransfer();
-    files.items.add(new File([d.fasta],'candidates.fasta',{type:'text/plain'}));
-    field(form,'fasta').files=files.files;
+    const refs=d.task.reference_set.ids;
+    const mode=refs.length>1?'manual_multi':'single';
+    field(form,'referenceMode').value=mode;
+    el('referenceInput').innerHTML=referenceInput(mode);
+    function attach(name,filename,text){
+      const files=new DataTransfer();
+      files.items.add(new File([text],filename,{type:'text/plain'}));
+      const input=field(form,name);
+      input.files=files.files;
+      input.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    if(refs.length>1)attach('referenceFile',key+'-references.txt',refs.join('\n'));
+    else field(form,'accession').value=c.ref;
+    attach('fasta',key+'-candidates.fasta',d.fasta);
     createSubstrates=[{query:c.name,kind:'auto',cid:c.cid,candidates:[components[0]]}];
     el('substrateInputs').innerHTML=substrateInputs();
   }

@@ -37,7 +37,8 @@ let refreshing = false;
 let renderKey = '';
 let taskDraft = null;
 let trashRows=[];
-let createSubstrates=[{query:'',kind:'auto',candidates:[],cid:null}];
+const blankSubstrate=()=>({query:'',kind:'auto',candidates:[],cid:null});
+let createSubstrates=[blankSubstrate()];
 let modelPreparation = null;
 let labelsEditing = false;
 let rulesDraft = null;
@@ -186,7 +187,8 @@ function navigation() {
 async function refreshList() {
   const all = await api('list_runs');
   const menu = el('runs');
-  menu.innerHTML = '<option value="">新建任务</option>'+all.map(x=>`<option value="${h(x.id)}">${h(x.accession)} · ${h(x.equation||x.count+' 条候选序列')}${x.rules_draft?' · 规则审核草稿':''}</option>`).join('');
+  menu.disabled = !all.length;
+  menu.innerHTML = '<option value="" disabled>历史任务</option>'+all.map(x=>`<option value="${h(x.id)}">${h(x.accession)} · ${h(x.equation||x.count+' 条候选序列')}${x.rules_draft?' · 规则审核草稿':''}</option>`).join('');
   menu.value = selected;
 }
 function signature(value) {
@@ -203,15 +205,22 @@ function resetDrafts() {
   productViewer?.instance.dispose(); productViewer=null;
   chemistry=null; chemistryKey=''; substrate=null; product=null; proteinCatalog=null;
 }
-async function openRun(id, step='1') {
+async function openRun(id, step='1', {page='',push=false}={}) {
   const item = id ? await api('get_run',{run_id:id}) : null;
   if(item?.codex_deleted_at)throw new Error('任务已移入回收站，恢复后可继续查看。');
   resetDrafts();
   selected=id; run=item;if(run)Demo.select(run.key); current=steps.some(([k])=>k===step)&&allowed(step)?step:'1';
   if(['4','5'].includes(current)) {await ranking();void pollExport();}
-  Studio.route(id ? '?run='+encodeURIComponent(id)+(current==='1'?'':'&step='+encodeURIComponent(current)) : location.pathname+'?case='+Demo.key);
+  if(!id){
+    createSubstrates=[blankSubstrate()];
+    if(!page)Demo.select('C2');
+  }
+  const path=page?'?case='+Demo.key+(page==='input'?'&input=1':''):location.pathname;
+  Studio.route(id ? '?run='+encodeURIComponent(id)+(current==='1'?'':'&step='+encodeURIComponent(current)) : path,push);
   el('runs').value = id;
   render();
+  if(page==='input')await Demo.fill();
+  window.scrollTo(0,0);
 }
 function adopt(value) {
   if(run?.id===value.id&&run.revision>value.revision) return;
@@ -230,9 +239,9 @@ function adopt(value) {
 
 function substrateInputs() {
   return createSubstrates.map((r,i)=>`<div class="substrate-input" data-substrate="${i}"><div class="substrate-fields">
-    ${input('底物 '+(i+1),'substrateQuery',r.query,'maxlength="4000" placeholder="名称、SMILES、PubChem CID 或 ChEMBL ID"')}
+    ${input(createSubstrates.length>1?'底物 '+(i+1):'目标底物','substrateQuery',r.query,'maxlength="4000" placeholder="名称、SMILES、PubChem CID 或 ChEMBL ID"')}
     ${choose('输入类型','substrateKind',{auto:'自动识别',name:'化合物名称',smiles:'SMILES',pubchem:'PubChem CID',chembl:'ChEMBL ID'},r.kind)}
-    ${btn('解析','substrate-resolve',i,{kind:'ghost'})}${btn('删除','substrate-remove',i,{kind:'ghost'})}</div>
+    ${btn('解析','substrate-resolve',i,{kind:'ghost'})}${createSubstrates.length>1?btn('删除','substrate-remove',i,{kind:'ghost'}):''}</div>
     <div class="substrate-matches">${list(r.candidates).map(c=>`<label class="substrate-match"><input type="radio" name="substrateMatch${i}" data-substrate-index="${i}" value="${c.cid}"${checked(r.cid===c.cid)}>
       <img src="${h(c.image)}" alt="${h(c.display_name||c.name)}的结构"><span><strong>${h(c.display_name||c.name)}</strong><small>${external('PubChem CID '+c.cid,c.url)} · ${h(c.formula)}</small><span class="mono">${h(c.smiles)}</span></span></label>`).join('')}</div>
       ${r.error?callout(r.error,true):r.candidates.length>1?'<p>请选择本次使用的化合物。</p>':''}</div>`).join('');
@@ -254,19 +263,29 @@ function specifiedSubstrates(t) {
   const rows=list(t.brief?.target_substrates).map(c=>({...c,display_name:list(chemistry?.components).find(x=>x.cid===c.cid)?.display_name||c.display_name||(/[\u3400-\u9fff]/.test(c.query||'')?c.query:c.name)}));
   return rows.length?section('指定目标底物',`<div class="specified-substrates">${rows.map(c=>`<article class="specified-compound"><img src="${h(c.image)}" alt="${h(c.display_name||c.name)}的结构"><div><strong>${h(c.display_name||c.name)}</strong><small>${external('PubChem CID '+c.cid,c.url)} · ${h(c.formula)}</small></div></article>`).join('')}</div>`):'';
 }
-function showCreate() {
-  return Studio.home()
-    +(Studio.isGallery()?'':taskInput());
-}
-function taskInput(){
-  return ''
-    + section('任务输入',`<form id="createForm" class="stack">
-        <div class="two">${input('四级 EC 编号','ec','','placeholder="例如 4.1.2.13" autocomplete="off" required')}${choose('参考蛋白来源','referenceMode',{auto:'按反应自动查找',single:'指定一个 UniProt ID',manual_multi:'上传多个 UniProt ID'},'auto')}</div>
-        <div class="reference-input" id="referenceInput">${referenceInput('auto')}</div>
-        <label>候选序列 FASTA <input name="fasta" type="file" accept=".fa,.faa,.fas,.fasta,.txt" required>
-          <small>每个任务支持 1–10,000 条序列</small></label>
-        <div class="stack"><div class="row between"><h3>目标底物</h3>${btn('添加底物','substrate-add','',{kind:'ghost'})}</div><small>每行一个底物；多个底物将共同限定同一目标反应。</small><div id="substrateInputs" class="stack">${substrateInputs()}</div></div><div class="actions">${submit('生成任务简报')}</div>
-      </form>`);
+function taskInput(preset){
+  const {icon}=Studio;
+  return `<section class="new-task">
+    <div class="row between"><h2>${preset?Demo.key+' · 示例输入':'新建筛选任务'}</h2>
+      ${preset?`<a class="input-download" download="${Demo.key}-candidates.fasta" href="demo/${Demo.key}/candidates.fasta">${icon('Download',16)} 下载 FASTA</a>`:''}
+    </div>
+    <form id="createForm" class="box">
+      <div class="two">${input('EC 编号','ec','','placeholder="例如 3.1.1.1" autocomplete="off" required')}${choose('参考蛋白来源','referenceMode',{auto:'按反应自动查找',single:'指定一个 UniProt ID',manual_multi:'上传多个 UniProt ID'},'auto')}</div>
+      <div class="reference-input" id="referenceInput"></div>
+      <label class="sequence-field"><span class="row between">候选蛋白序列<small>最多 10,000 条 · 40 MB</small></span>
+        <span class="sequence-drop">
+          <input name="fasta" aria-label="候选序列 FASTA" type="file" accept=".fa,.faa,.fas,.fasta,.txt" required>
+          <span class="upload-icon">${icon('Upload',23)}</span>
+          <span id="fastaName" role="status"></span><span class="drop-label">拖放 FASTA 文件到此处，或<strong>选择文件</strong></span>
+        </span>
+      </label>
+      <div id="substrateInputs" class="stack">${substrateInputs()}</div>
+      <div class="row between form-actions">
+        <button type="button" class="ghost" data-action="substrate-add">${icon('Plus',16)}添加底物</button>
+        <button type="submit">开始筛选 ${icon('ArrowRight',18)}</button>
+      </div>
+    </form>
+  </section>`;
 }
 function referenceChoices(preview,holder,key) {
   const recommended=preview.recommended||{}, profiles=new Map(list(preview.profiles).map(p=>[p.accession,p]));
@@ -285,8 +304,8 @@ function updateReferenceCount() {
 }
 function referenceInput(mode) {
   if(mode==='single') return input('参考酶 UniProt ID','accession','','autocomplete="off" required');
-  if(mode==='manual_multi') return '<label>参考蛋白名单<input type="file" name="referenceFile" accept=".txt,.tsv,.csv" required><small>单列，每行一个 UniProt ID。最多使用 10 个，超出时可先挑选代表。</small></label><div id="referencePreview" role="status"></div>';
-  return '<small>确认反应后按实验证据和家族挑选代表，每个任务最多使用 10 个参考蛋白。</small>';
+  if(mode==='manual_multi') return '<label>参考蛋白名单<input type="file" name="referenceFile" accept=".txt,.tsv,.csv" required><small>每行一个 UniProt ID，最多选用 10 个。</small></label><div id="referencePreview" role="status"></div>';
+  return '';
 }
 function referenceList(t) {
   const r=t.reference_set, members=list(r.members);
@@ -501,7 +520,7 @@ function taskEditor() {
     </form>`,'entry-editor');
 }
 function taskPanel() {
-  if(!run) return showCreate();
+  if(!run) return Studio.home();
   if(run.brief_preparation.phase==='researching'&&run.brief_preparation.stage<2)
     return hero('任务与反应',tag('信息获取中','neutral',true),`EC ${h(run.task.reference.ec)} · ${h(run.task.reference.accession)}`)
       +section('参考酶信息',progressBar('获取参考酶与反应信息',run.brief_preparation.stage,4,run.brief_preparation.stage?'正在核对目标底物与反应式…':'正在读取 UniProt 注释与参考结构…',true));
@@ -512,7 +531,7 @@ function taskPanel() {
   const picker=!run.task_ok && (options.length>1 || !t.equation) && selection;
   return `<div class="entry-page">
     ${entryHeading(t,b)}${run.brief_preparation.phase==='researching'?progressBar('获取参考酶与反应信息',run.brief_preparation.stage,4,'正在整理三维结构与功能注释…',true):''}
-  ${run.demoMapped?callout('自定义输入仅用于流程演示。结构、文献和示例评分来自 '+run.key+' 归档。',true):''}${specifiedSubstrates(t)}
+  ${run.demoMapped?callout('结构、文献和评分沿用 '+run.key+' 归档，未对新序列执行预测。'):''}${specifiedSubstrates(t)}
     ${labelsEditing?section('编辑中文名称与功能',`<form id="labelForm" class="stack">
       ${input('物种中文名','species_zh',b.species_zh||t.reference.species_zh||t.reference.organism_zh)}
       ${area('酶功能中文说明','function_zh',b.function_zh||t.reference.function_zh)}
@@ -530,7 +549,7 @@ function taskPanel() {
       <div id="reactionAssets">${reactionChemistry(t)}</div></section>
     ${['auto','manual_multi'].includes(t.reference_set?.mode)||t.reference_set.ids.length>1?referenceList(t):''}${`<div class="entry-profile">
       <div id="proteinInfo">${entryEvidence(t,b)}</div>
-      <section class="box entry-protein"><div class="row between"><h3>酶三维结构</h3><small>拖动结构区右下角调整大小</small></div><div id="proteinAssets">${enzymeStructure(t)}</div></section>
+      <section class="box entry-protein"><h3>酶三维结构</h3><div id="proteinAssets">${enzymeStructure(t)}</div></section>
     </div>`}
     <div class="entry-molecules"><section class="box entry-substrates"><h3>底物三维结构</h3><div id="substrateAssets">${moleculeStructure(t,'substrate')}</div></section>
     <section class="box entry-products"><h3>产物三维结构</h3><div id="productAssets">${moleculeStructure(t,'product')}</div></section></div>
@@ -718,7 +737,7 @@ function attachmentPanel() {
     ${area(newer()?'入库备注':'机制主张与正文位置','evidence',d.evidence,newer()?'':'required')}
     <label>本地 PDF <input type="file" name="pdf" accept=".pdf,application/pdf">${d.pdf?`<small class="file-caption">已选 ${h(d.pdf.name)}</small>`:''}</label>
     ${input('开放全文 HTTPS 地址','pdf_url',d.pdf_url,'type="url"')}
-    <small>如果没有选择 PDF，将尝试公开来源。获取失败会保留记录，等待补充全文。</small>
+
     <div class="actions">${submit('保存全文')}${btn('关闭表单','close-attachment','',{kind:'ghost'})}</div>
   </form>`);
 }
@@ -848,7 +867,7 @@ function evidencePanel() {
       ${summary?`<p><strong>主要研究内容</strong>${h(summary)}</p>`:''}<p><strong>${p.provisional?'核对内容':'选择理由'}</strong>${h(p.provisional?'正在核对这篇文献对当前参考酶及反应的适用性。':p.reason||'')}</p>
       <footer>${doi}${tag(status,available(p)?'':'neutral',(p.provisional&&phase==='selection'||!p.provisional&&phase==='download'&&p.download_selected!==false)&&!available(p)&&p.download_status!=='failed'&&!p.local_url&&!p.asset)}${available(p)?btn(p.digest?'查阅证据':'阅读全文','read-pdf',p.id,{kind:'ghost'}):''}${p.digest?btn('打开本机 PDF','paper-upload',p.id,{kind:'ghost'}):''}${!locked&&!available(p)&&p.download_selected!==false&&['ready','awaiting_login','error'].includes(phase)?btn('补充本地 PDF','paper-upload',p.id,{kind:'ghost'}):''}</footer></article>`;
   }).join('');
-  return hero('文献与证据',tag(locked?'已确认入选文献':phase==='stopped'?'已停止':active?'文献收集中':'文献审核',locked?'':'neutral',active&&!locked),'选择用于制定机制细则的文献，点击“阅读全文”可与证据并排阅读。')
+  return hero('文献与证据',tag(locked?'已确认入选文献':phase==='stopped'?'已停止':active?'文献收集中':'文献审核',locked?'':'neutral',active&&!locked))
     +`<section class="lit-work">
     ${section('',`<div class="two literature-progress">${progressBar('检索与筛选文献',search.complete?search.found:null,search.complete?search.found:null,searchCaption,phase==='selection')}
       ${progressBar('下载原文'+(state.download_channel?.channel==='scihub'?' · Sci-Hub':state.download_channel?.channel==='webvpn'?' · 高校 WebVPN':''),download.processed,download.total||null,downloadCaption,phase==='download')}</div>`
@@ -950,7 +969,7 @@ const ratio = (used,total) => total>0&&used!=null ? Math.max(0,Math.min(100,Math
 function telemetryView() {
   if (!telemetry) return empty('正在读取 GPU 状态…',true);
   return `<div class="stack">
-    <div class="row between"><small>${telemetry.sampled_at?`更新于 ${h(stamp(telemetry.sampled_at))}`:'等待更新'}</small>${tag(telemetry.stale?'数据暂未更新':'模拟状态',telemetry.stale?'issue':'')}</div>
+    <div class="row between"><small>${telemetry.sampled_at?`更新于 ${h(stamp(telemetry.sampled_at))}`:'等待更新'}</small>${tag(telemetry.stale?'数据暂未更新':'资源预览',telemetry.stale?'issue':'')}</div>
     ${telemetry.error?callout(telemetry.error,true):''}
     ${list(telemetry.msa_processes).map(p=>`<div class="subbox"><strong>MSA 搜索 · ${h(p.stage)}</strong>
       <small>PID ${h(p.pid)} · 分配 GPU ${h(p.gpu)}</small></div>`).join('')}
@@ -1046,7 +1065,7 @@ function structurePanel() {
   const p=run.prediction;
   const status=p?(run.progress?.structure_finished?'结构队列已处理':'预测任务已提交'):'待选择模型和 GPU';
   return hero('复合物结构预测',tag(status,p?'':'neutral',Boolean(p&&!run.progress?.structure_finished&&!run.progress?.sync_error)),
-    p?(p.import_only?'已接入既有结构 · 各模型保留真实后端与来源':`${labels.backend[p.backend]||p.backend} · GPU ${p.gpus.join('、')}`):'选择预测模型和 GPU。')
+    p?(p.import_only?'已接入既有结构 · 各模型保留真实后端与来源':`${labels.backend[p.backend]||p.backend} · GPU ${p.gpus.join('、')}`):'')
     +(p?.import_quality_note?callout(p.import_quality_note,true):'')
     +section('',`<div class="row between"><h3>GPU 状态</h3>${btn('刷新状态','probe','',{kind:'ghost'})}</div><div id="telemetry">${telemetryView()}</div>`)
     +(p?section('任务进度',`<div class="stack" id="predictionProgress">${predictionProgress()}</div>`):predictionForm())
@@ -1162,7 +1181,7 @@ function ruleEditor(g,i) {
   rulesDraft.checkIndex=n;
   return `<article class="subbox rule-edit" data-index="${i}"><div class="row between"><h4>编辑核心规则</h4>${btn('收起编辑','hide-rule-editor','',{kind:'ghost'})}</div>
     ${input('核心规则名称','title',g.title,'required')}${area('生化解释','explanation',g.explanation,'required')}
-    <small>权重合计 ${(g.checks.reduce((v,c)=>v+(Number(c.weight)||0),0)*100).toFixed(3)}% · 在下方逐项修改权重</small>
+    <small>权重合计 ${(g.checks.reduce((v,c)=>v+(Number(c.weight)||0),0)*100).toFixed(3)}%</small>
     ${detail('核心规则文献依据',sourceOptions('evidence_ids',claims(),list(g.evidence_ids)))}
     <div class="actions">${btn('新增细则','add-check',g.id,{kind:'ghost'})}${btn('删除核心规则','remove-rule',g.id,{kind:'ghost danger'})}</div>
     ${c?choose('编辑细则','editCheck',Object.fromEntries(g.checks.map((x,j)=>[j,(j+1)+'. '+(x.description||x.id)])),String(n),'id="editCheck"')+`
@@ -1177,7 +1196,7 @@ function ruleEditor(g,i) {
       ${detail('适用反应状态',run.task.states.map(st=>`<label class="check"><input type="checkbox" name="checkState" value="${h(st.id)}"${checked(checkStates(c).includes(st.id))}>${h(st.id)}</label>`).join(''))}
       ${detail('细则文献依据',sourceOptions('checkEvidence',claims().filter(e=>list(g.evidence_ids).includes(e.id)),c.evidence_ids||g.evidence_ids))}
       ${btn('删除此细则','remove-check',c.id,{kind:'ghost danger'})}</fieldset>`:empty('请新增一项细则。')}
-    <small id="liveRuleNote" role="status">参数修改会同步更新结构；保存后可测量并审核。</small></article>`;
+    <small id="liveRuleNote" role="status"></small></article>`;
 }
 
 function expectedReferenceScenes() {
@@ -1294,7 +1313,7 @@ function rulesPanel() {
   if(run.paper_selection&&!run.papers_ok) {
     const choice=run.paper_selection, issue=choice.error||run.collection?.error;
     return hero('机制规则',tag('已确认 '+choice.paper_ids.length+' 篇文献','neutral'),
-      issue?'所选文献的证据需要处理。':'正在整理所选文献的全文证据。证据就绪后即可在这里制定规则。')
+      issue?'所选文献的证据需要处理。':'')
       +(issue?callout(issue,true):callout('全文证据整理中',false,true))+btn('查看入选文献','step','2A',{kind:'ghost'});
   }
   const states=list(run.reference_preview);
@@ -1302,8 +1321,7 @@ function rulesPanel() {
   restoreApprovals();
   const editing=Boolean(rulesDraft?.editing);
   const allStates=states.length>0 && allReferenceScenesReady();
-  return hero('机制规则',tag(rulesDraft?.dirty?'有未保存修改':run.rules_ok?'规则已确认':'专家审核',run.rules_ok&&!rulesDraft?.dirty?'':'neutral'),
-    '勾选用于评分的细则，点击名称查看结构；编辑后保存并重新审核。')
+  return hero('机制规则',tag(rulesDraft?.dirty?'有未保存修改':run.rules_ok?'规则已确认':'专家审核',run.rules_ok&&!rulesDraft?.dirty?'':'neutral'))
     +(!run.prediction?section('',`<div class="row between"><span>已确认文献，请先选择模型和 GPU，启动结构预测。</span>${btn('前往结构预测','step','2B')}</div>`):'')
     +section('',`<div class="rule-switch" aria-label="审核视图">
         <button class="ghost" type="button" data-pane="structure" aria-controls="ruleStructure" aria-pressed="true">复合物结构</button>
@@ -1322,7 +1340,7 @@ function rulesPanel() {
             ${rulesDraft?.dirty?btn('放弃修改','close-rules','',{kind:'ghost'}):''}
             ${btn('测量与预览','preview-rules','',{kind:'ghost',disabled:!rules.length||!allStates||Boolean(rulesDraft?.dirty)})}
             ${!run.rules_ok?btn('确认所选规则并评分','confirm-rules','',{disabled:!allStates||!rules.length||Boolean(rulesDraft?.dirty)}):''}
-          </div><small>仅选中细则参与加权平均；其他细则权重保持不变。撤回可恢复最近删除的规则或细则，恢复后需保存。</small></div>
+          </div><small>仅勾选的细则参与加权平均。</small></div>
           ${editing?`<form id="ruleForm" class="stack">
             ${rulesDraft.revision!==run.revision?callout('原草稿已有更新。请重新载入后再保存。',true):''}
             ${rulesDraft.groups.length?choose('当前核心规则','ruleIndex',Object.fromEntries(rulesDraft.groups.map((g,i)=>[i,(i+1)+'. '+(g.title||'新机制规则')])),String(rulesDraft.index),'id="ruleIndex"')+ruleEditor(rulesDraft.groups[rulesDraft.index],rulesDraft.index):''}</form>`:''}
@@ -1385,7 +1403,7 @@ function histogramView(r) {
   const bins=list(r.histogram),max=Math.max(0,...bins);
   if(!max)return empty('等待评分结果');
   const start=Math.floor(bins.findIndex(Boolean)/5)*5;
-  const axis=run.modified?'模拟机制评分':'机制兼容性原始分';
+  const axis=run.modified?'重排评分':'机制兼容性原始分';
   const range=i=>(i/bins.length).toFixed(2);
   const peak=bins.indexOf(max);
   return `<div class="distribution"><div class="hist-scale"><span>${max}</span><span>候选数</span><span>0</span></div><div>
@@ -1401,7 +1419,7 @@ function scorePanel() {
   const failed=list(r.failures).filter(x=>x.status!=='unassigned'&&!x.unassigned).length, count=r.filtered_total??r.total;
   const scoring=Boolean(!r.done&&(run.progress?.score_busy||c.running||c.queued));
   const allPage=r.rows.length&&r.rows.every(x=>rankSelection.has(x.id));
-  return hero('候选评分排名',tag(r.done?'评分完成':'分批评分',r.done?'':'neutral',scoring),run.modified?'演示重排 · 按已启用的归档细则贡献更新，未执行新预测。':run.task.reference_set.ids.length>1?'分布图展示各候选的原始分。跨分支排名和实验选样采用分支内百分位。':'按归档评分排序，点击候选可查看细则贡献。')
+  return hero('候选评分排名',tag(r.done?'评分完成':'分批评分',r.done?'':'neutral',scoring),run.modified?'评分已更新 · 基于归档数据':run.task.reference_set.ids.length>1?'按分支内百分位排序，分布图采用原始分。':'按原始分排序')
     +`<div class="score-overview">${section('评分概览',metric([['候选总数',run.count],['已获排名',r.total],...(r.low_confidence?[['低置信参考分支',r.low_confidence]]:[]),['评分失败',failed],...(unassigned?[['未能归类',unassigned]]:[]),['待处理',Math.max(0,run.count-r.total-failed-unassigned)]])
       +progressBar('已处理',r.total+failed+unassigned,run.count,'',scoring)+(failed?tag(failed+' 条未评分，未列入推荐','neutral'):''))}${section('得分分布',histogramView(r))}</div>`
     +section('候选与机制规则',`<form id="rankFilter" class="rank-toolbar">${input('搜索候选名称或 ID','query',rankFilter.query,'maxlength="500" placeholder="输入候选名称"')}
@@ -1417,7 +1435,7 @@ function scorePanel() {
       ${rankMode==='table'?`<td class="num">${scoreText(x.coverage*100,1)}%</td><td>${h(x.limiting_state||'—')}</td>`:''}
       ${r.groups.map(g=>{const v=x.groups?.[g.id],color=v?`background:hsl(174 45% ${96-Math.max(0,Math.min(1,Number(v.score)||0))*66}%);color:${v.score>.65?'white':'#173e43'}`:'';
         return `<td class="heat" style="${color}" title="${h(g.title)} · 得分 ${scoreText(v?.score)} · 覆盖率 ${scoreText(v?.coverage*100,1)}%">${scoreText(v?.score,2)}</td>`;}).join('')}</tr>`).join('')}
-      </tbody></table></div><div class="row between"><small>显示 ${r.offset+1}–${r.offset+r.rows.length} / ${count} 条${rankFilter.query?'（筛选结果）':''} · 点击候选查看细则</small><div class="actions">
+      </tbody></table></div><div class="row between"><small>显示 ${r.offset+1}–${r.offset+r.rows.length} / ${count} 条${rankFilter.query?'（筛选结果）':''}</small><div class="actions">
       ${btn('上一页','rank-prev','',{kind:'ghost',disabled:resultsPage===0})}${btn('下一页','rank-next','',{kind:'ghost',disabled:(resultsPage+1)*50>=count})}</div></div>`:empty('没有符合条件的候选。')}
       ${r.failures?.length?detail(unassigned?'未纳入排名的候选':'评分失败记录',r.failures.map(x=>text((x.title||x.id)+' · '+(x.error||x.detail||'未返回详情'))).join('')):''}`)
     +(candidate?candidatePanel():'');
@@ -1441,7 +1459,7 @@ function mountCandidate() {
 function exportReceipt() {
   if(!exportState)return '';
   const phases={preparing:'正在准备导出任务',packing:'正在打包排名、序列与结构',transferring:'正在准备本地结果包',reporting:'正在整理报告与审核记录'};
-  if(phases[exportState.phase])return progressBar(phases[exportState.phase],null,null,'可切换页面，准备完成后返回下载。',true);
+  if(phases[exportState.phase])return progressBar(phases[exportState.phase],null,null,'',true);
   if(exportState.phase==='error')return callout(exportState.error,true);
   if(exportState.phase!=='ready')return '';
   const scope=exportState.scope?.ids?'手动选择':exportState.scope?.top?'前 '+exportState.scope.top+' 名':'全部已获排名候选';
@@ -1454,7 +1472,7 @@ function reportPanel() {
   const generating=['preparing','packing','transferring','reporting'].includes(exportState?.phase);
   return hero('报告与导出',tag(ready?'结果已就绪':'等待评分',ready?'':'neutral'),`${t.reference.accession} · EC ${t.reference.ec}`)
     +`<div class="report-layout"><div class="report-preview">
-      ${section('筛选分析报告',`<p class="report-kicker">参考酶 · 反应 · 证据 · 机制细则 · 候选排序</p><h2>${h(t.reference.name)}</h2><p class="copy">${h(t.equation)}</p>
+      ${section('筛选分析报告',`<h2>${h(t.reference.name)}</h2><p class="copy">${h(t.equation)}</p>
         ${metric([['已获排名',total],['入选文献',papers().length],['核心规则',run.rules.length],['底层细则',run.rules.flatMap(g=>g.checks||[]).length]])}
         <nav class="report-sections"><a href="#reportReference">参考酶与反应</a><a href="#reportLiterature">文献与规则</a><a href="#reportScores">筛选结果</a></nav>`)}
       <section class="box" id="reportReference"><h3>参考酶与反应</h3>${kv([...(t.reference_set?.branches?.length?[['参考范围',t.reference_set.ids.join('、')],['机制分支',t.reference_set.branches.map(b=>b.name+' · '+b.representative).join('；')]]:[]),['UniProt',t.reference.accession],['来源物种',[t.brief?.species_zh,t.reference.organism].filter(Boolean).join(' · ')],['功能',t.brief?.function_zh],['目标反应',t.equation],['结构模型',labels.backend[run.prediction?.backend]]])}</section>
@@ -1465,7 +1483,7 @@ function reportPanel() {
     </div><aside class="box export-panel"><h3>导出筛选结果</h3>
       ${ready?`<form id="exportForm" class="stack">${choose('候选范围','scope',{all:'全部已获排名候选',top:'排名前 N 条',selected:'在排名页手动勾选的候选'},exportScope)}
       <div id="exportN"${exportScope==='top'?'':' hidden'}>${input('前 N 条','top',exportTop,`type="number" min="1" max="${Math.max(1,total)}" required`)}</div>
-      <p id="exportCount">包含 ${selectedCount} 条候选</p><ul class="package-list"><li>所选候选排名表与细则得分</li><li>对应 FASTA 序列</li><li>示例复合物结构与候选索引</li><li>完整任务报告、文献与规则</li><li>原始提交 FASTA 与导出范围记录</li></ul>
+      <p id="exportCount">包含 ${selectedCount} 条候选</p><ul class="package-list"><li>所选候选排名表与细则得分</li><li>对应 FASTA 序列</li><li>参考复合物结构与候选索引</li><li>完整任务报告、文献与规则</li><li>原始提交 FASTA 与导出范围记录</li></ul>
       <button type="submit"${disabled(generating||!selectedCount)}>准备下载包</button></form>`:empty('全部候选处理后可导出。')}
       ${ready?btn('进入实验与主动学习','step','6',{kind:'ghost'}):''}<div id="exportStatus" aria-live="polite">${exportReceipt()}</div></aside></div>`;
 }
@@ -1484,7 +1502,7 @@ async function pollExport() {
 function render() {
   const content=el('content');
   Studio.before();
-  const same=content.dataset.view===selected+':'+current;
+  const same=!!run&&content.dataset.view===selected+':'+current;
   const pane=same?document.querySelector('.rule-switch [aria-pressed=true]')?.dataset.pane:null;
   const tableScroll=same?el('ruleReview')?.scrollTop:0;
   const scrolls=same?['paperList','rankingScroll'].map(id=>[id,el(id)?.scrollTop||0,el(id)?.scrollLeft||0]):[];
@@ -1817,19 +1835,18 @@ async function openDownloadSetup() {
   downloadSetupError='';
   downloadSetupState=await api('get_download_setup');
   const d=downloadSetupState;
-  el('downloadSetupBody').innerHTML=`<p>演示使用随网站提供的开放获取论文。这里只模拟配置流程，请勿填写真实登录信息。</p>
+  el('downloadSetupBody').innerHTML=`<p>本地预览，不会连接学校账户。请勿填写登录信息。</p>
     <form id="downloadSetupForm" class="stack">
     ${input('联系邮箱（可选）','email',d.email)}${input('学校代号（可选，可只填入口）','school',d.school)}
     ${input('高校 WebVPN 入口（可选）','webvpn_url',d.webvpn_url,'type="url" placeholder="https://webvpn.example.edu.cn"')}
-    <p class="muted">示例配置不会保存或发送。</p>
-    <div class="actions">${submit('保存并检查工具')}${btn('模拟学校登录','download-login','',{kind:'ghost'})}</div></form>
+    <div class="actions">${submit('检查配置')}${btn('预览学校登录','download-login','',{kind:'ghost'})}</div></form>
     <div id="downloadSetupStatus" role="status" aria-live="polite"></div>`;
   showDownloadSetupStatus(d);
   if(!el('downloadSetup').open)el('downloadSetup').showModal();
 }
 function showDownloadSetupStatus(d) {
   if(!el('downloadSetupStatus'))return;
-  el('downloadSetupStatus').innerHTML=downloadSetupError||d.phase==='error'?callout(downloadSetupError||d.error,true):callout(d.message||'确认后自动检查环境；无需在聊天中提供密码。',false,d.phase==='configuring');
+  el('downloadSetupStatus').innerHTML=downloadSetupError||d.phase==='error'?callout(downloadSetupError||d.error,true):callout(d.message||'正在检查配置…',false,d.phase==='configuring');
 }
 async function saveDownloadSetup(login=false) {
   const f=el('downloadSetupForm');
@@ -1842,11 +1859,6 @@ async function saveDownloadSetup(login=false) {
 const actions={
   ...Studio.actions,
   ...Experiments.actions,
-  'demo-fill':Demo.fill,
-  async 'demo-ready'(step){
-    const created=await api('completed',{step});
-    await refreshList();await openRun(created.id,step);window.scrollTo(0,0);
-  },
   async 'to-experiment'(){Experiments.useRanking();await actions.step('6');},
   'paper-upload'(id){PaperLibrary.choose(paperById(id));},
   'paper-bundle'(){PaperLibrary.choose();},
@@ -1864,7 +1876,7 @@ const actions={
     await rpc('delete_run',{revision:run.revision});await openRun('');await refreshList();return '任务已移入回收站。';
   },
   async 'task-restore'(id){const row=trashRows.find(r=>r.id===id);if(!row)return;await api('restore_run',{run_id:id,revision:row.revision});await refreshList();await showTrash();return '任务已恢复。';},
-  'substrate-add'(){captureSubstrates();if(createSubstrates.length>=20)throw new Error('最多可指定 20 个底物。');createSubstrates.push({query:'',kind:'auto',candidates:[],cid:null});el('substrateInputs').innerHTML=substrateInputs();},
+  'substrate-add'(){captureSubstrates();if(createSubstrates.length>=20)throw new Error('最多可指定 20 个底物。');createSubstrates.push(blankSubstrate());el('substrateInputs').innerHTML=substrateInputs();},
   'substrate-remove'(index){captureSubstrates();createSubstrates.splice(Number(index),1);el('substrateInputs').innerHTML=substrateInputs();},
   async 'substrate-resolve'(index){await resolveSubstrate(Number(index));},
   'copy-sequence':async()=>{await navigator.clipboard.writeText(run.task.reference.sequence);return '已复制氨基酸序列。';},
@@ -2096,8 +2108,7 @@ const forms={
       }
     }
     const created=await api('create_run',{...source,ec:val(f,'ec'),fasta:await fasta.text(),substrates:rows.map(r=>({query:r.query,kind:r.kind,cid:r.cid}))});
-    createSubstrates=[{query:'',kind:'auto',candidates:[],cid:null}];
-    await openRun(created.id);await refreshList();window.scrollTo(0,0);return '';
+    await openRun(created.id,'1',{push:true});await refreshList();return '';
   },
   async taskForm() {
     captureTask();
@@ -2199,6 +2210,7 @@ document.addEventListener('input',event=>{
 document.addEventListener('change',event=>{
   const input=event.target;
   if(input.name==='pickReference')updateReferenceCount();
+  if(input.name==='fasta')el('fastaName').textContent=input.files[0]?.name||'';
   if(input.name==='referenceMode')el('referenceInput').innerHTML=referenceInput(input.value);
   if(input.name==='referenceFile' && input.files[0]) {
     const file=input.files[0], holder=el('referencePreview');
@@ -2206,7 +2218,7 @@ document.addEventListener('change',event=>{
     if(file.size>3000000){holder.textContent='名单超过 3 MB';return;}
     file.text().then(reference_ids=>api('preview_references',{reference_ids})).then(r=>{
       if(input.files[0]!==file)return;
-      holder.textContent=r.invalid_rows.length?'无效行号 '+r.invalid_rows.join('、'):r.ids.length+' 个不同 ID · '+r.duplicate_rows.length+' 行重复'+(r.ids.length===1?' · 将使用单参考流程':r.ids.length>10?' · 生成简报时可核对推荐名单':'')+' · '+r.ids.slice(0,8).join('、');
+      holder.textContent=r.invalid_rows.length?'无效行号 '+r.invalid_rows.join('、'):r.ids.length+' 个参考蛋白'+(r.duplicate_rows.length?' · '+r.duplicate_rows.length+' 行重复':'')+(r.ids.length===1?' · 将使用单参考流程':r.ids.length>10?' · 生成简报时可核对推荐名单':'')+' · '+r.ids.slice(0,8).join('、');
     }).catch(err=>holder.textContent=err.message);
   }
   if(input.dataset.substrateIndex!=null)createSubstrates[Number(input.dataset.substrateIndex)].cid=Number(input.value);
@@ -2363,20 +2375,30 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&paperFull){paperFull=
 setInterval(()=>void pollExport().catch(e=>note(e.message,true)),500);
 el('runs').addEventListener('change',()=>{
   const menu=el('runs');
+  if(!Studio.canLeave()){menu.value=selected;return;}
   void act(async()=>{try { await openRun(menu.value); } catch(error) { menu.value=selected;throw error; }});
 });
 el('reload').addEventListener('click',()=>void act(async()=>{await refreshList();await refresh(true);return '任务已刷新。';}));
 el('closePdf').addEventListener('click',()=>el('viewer').close());
 el('viewer').addEventListener('close',()=>{if(!el('viewer').open) el('pdf').src='about:blank';});
-(async()=>{
-  const query=new URLSearchParams(location.search);
-  if(!selected&&['rules','experiment','ranking','papers','report'].includes(query.get('demo'))){
-    await actions['demo-ready'](({rules:'3',experiment:'6',ranking:'4',papers:'2A',report:'5'})[query.get('demo')]);
+async function loadLocation(){
+  const query=new URLSearchParams(location.search),id=query.get('run')||'';
+  const key=query.get('case');
+  if(Object.hasOwn(Demo.cases,key))Demo.select(key);
+  const view=query.get('view')||query.get('demo');
+  if(!id&&['rules','experiment','ranking','papers','report'].includes(view)){
+    await Studio.openCase(({rules:'3',experiment:'6',ranking:'4',papers:'2A',report:'5'})[view],false);
   }else{
-    await refreshList();await openRun(selected,query.get('step')||'1');
+    await refreshList();
+    const page=!id&&Object.hasOwn(Demo.cases,key)?(query.has('input')?'input':'examples'):'';
+    await openRun(id,query.get('step')||'1',{page});
   }
-  downloadSetupState=await api('get_download_setup');if(!downloadSetupState.configured)await openDownloadSetup();
-})().catch(error=>{selected='';run=null;current='1';render();note(error.message,true);});
+}
+function locationError(error){
+  void openRun('').then(()=>note(error.message,true));
+}
+loadLocation().catch(locationError);
+window.addEventListener('popstate',Studio.navigateHistory);
 setInterval(()=>{
   if(run && (run.brief_preparation?.phase==='researching'||run.task.reference_set?.phase==='discovering'||
     ['selection','download','reading','publish'].includes(run.collection?.phase)||

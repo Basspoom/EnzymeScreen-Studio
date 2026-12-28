@@ -51,7 +51,7 @@
         <span class="ev-status activity" data-status role="status" aria-live="polite">正在读取结构</span>
         <svg class="ev-leaders" data-leaders aria-hidden="true"></svg>
         <div class="ev-labels" data-float aria-label="结构标签"></div>
-      </div><p class="ev-keys muted mini">拖动旋转 · 滚轮缩放 · 点击原子查看名称 · 虚线表示测量</p>
+      </div>
       <div class="ev-legend" data-legend></div><p class="ev-note muted mini" data-note hidden></p>`;
       if (mode === 'rules') {
         host.querySelector('[data-all]').hidden=true;
@@ -68,7 +68,6 @@
           const control = host.querySelector(selector);
           (control.closest('label') || control).hidden = true;
         }
-        host.querySelector('.ev-keys').textContent = '拖动旋转 · 滚轮缩放';
       }
       if (mode === 'protein') host.querySelector('[data-opacity]').value = '0.80';
       if (mode === 'molecule') {
@@ -107,7 +106,6 @@
         e.preventDefault();e.stopImmediatePropagation();this.zoomPointer=null;
         if(canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
       },true);
-      host.querySelector('.ev-keys').textContent='左键旋转 · 滚轮或 ＋／− 缩放 · 也可开启左键拖动缩放';
       this.el('reset').onclick = () => { this.viewer.setView(this.fullView); this.viewer.render(); };
       this.el('export').onclick = () => this.exportPNG().catch(e => this.status(`图片导出失败：${e.message}`, true));
       for (const name of ['labels', 'atoms', 'metrics', 'ligands', 'solvent']) this.el(name).onchange = () => {

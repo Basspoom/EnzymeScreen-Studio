@@ -3,21 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>酶筛选 · 0.2.1 交互演示</title>
+  <title>酶筛选</title>
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="app.css?v=3">
+  <link rel="stylesheet" href="app.css?v=4">
   <link rel="stylesheet" href="vendor/structure-viewer.css">
-  <link rel="stylesheet" href="studio.css?v=3">
+  <link rel="stylesheet" href="studio.css?v=4">
 </head>
 <body>
   <input type="file" id="paperFiles" hidden multiple accept=".zip,.pdf">
   <header class="top">
     <div class="top-inner">
-      <div class="brand"><button type="button" class="home-icon" data-action="home" aria-label="返回工作台"><img src="mark.svg" alt=""></button><h1>酶筛选</h1><span class="tag" title="任务保存在本机，使用归档评分和模拟实验反馈">演示 · 0.2.1</span></div>
+      <div class="brand"><button type="button" class="home-icon" data-action="home" aria-label="返回工作台"><img src="mark.svg" alt=""></button><h1>酶筛选</h1></div>
       <div class="top-actions">
-        <select id="runs" aria-label="选择任务"><option value="">新建任务</option></select>
-        <button type="button" class="ghost" data-action="home" id="goHome">工作台</button>
-        <button type="button" id="reload" class="ghost" title="刷新当前任务">刷新</button>
+        <select id="runs" aria-label="历史任务"><option value="">历史任务</option></select>
+        <button type="button" class="ghost" data-action="home" id="goHome" hidden>新建任务</button>
+        <button type="button" class="ghost" data-action="examples" id="examples">示例</button>
+        <button type="button" id="reload" hidden class="ghost" title="刷新当前任务">刷新</button>
         <button type="button" class="ghost" data-action="download-setup">下载工具</button>
         <button type="button" class="ghost" data-action="trash-open">回收站</button>
       </div>
@@ -56,11 +57,11 @@
     <div id="readerText" class="reader-text" hidden></div>
   </dialog>
   <script src="vendor/3Dmol-min.js" defer></script>
-  <script src="viewer.js" defer></script>
+  <script src="viewer.js?v=4" defer></script>
   <script src="vendor/jszip.min.js" defer></script>
-  <script src="demo.js?v=3" defer></script>
-  <script src="experiment.js?v=3" defer></script>
-  <script src="studio.js?v=3" defer></script>
-  <script src="app.js?v=3" defer></script>
+  <script src="demo.js?v=4" defer></script>
+  <script src="experiment.js?v=4" defer></script>
+  <script src="studio.js?v=4" defer></script>
+  <script src="app.js?v=4" defer></script>
 </body>
 </html>

@@ -52,11 +52,11 @@ const Experiments=(()=>{
       ${btn('清空选择','exp-clear','',{kind:'ghost'})}</div>
       <div class="row between"><strong id="expSelection" aria-live="polite">${pickLabel()}</strong>
       ${btn('确认实验批次','exp-confirm','',{disabled:!picked.size})}</div>
-      <div class="stack" id="expList">${table(s.rounds.length)}</div><small>${s.rounds.length?'本轮变化只比较尚未实验的蛋白，已完成的蛋白不再推荐。':'首轮默认选择得分最高的 10 条，可修改数量或直接勾选。'}</small>`);
+      <div class="stack" id="expList">${table(s.rounds.length)}</div>`);
   }
   function historyPanel(s){
     if(!s.rounds.length)return '';
-    return section('历轮实验记录',`<small>本示例将相对活性 ≥ 50% 的候选计为命中。仅用于演示。</small>`+
+    return section('历轮实验记录',`<small>命中标准为相对活性 ≥ 50%</small>`+
       s.rounds.map((r,i)=>{
         const hits=r.values.filter(v=>v>=50).length;
         return `<article class="exp-round"><div class="row between"><strong>第 ${i+1} 轮</strong>
@@ -73,7 +73,7 @@ const Experiments=(()=>{
     return section('实验结果反馈',`<div class="actions">${btn('下载蛋白 FASTA','exp-fasta','',{kind:'ghost'})}
       ${btn('下载实验模板','exp-template','',{kind:'ghost'})}${btn('导入结果 CSV','exp-import','',{kind:'ghost'})}
       <input id="expCsv" type="file" hidden accept=".csv,.tsv,.txt">${btn('填入示例结果','exp-fill','',{kind:'ghost'})}</div>
-      <small>按模板填写相对活性百分数，零表示未检测到活性。可以分次录入，结果会保存在此浏览器中。</small>
+      <small>未检测到活性请填 0，未测请留空。</small>
       <div class="row between"><strong id="expProgress"></strong>${btn('调整名单','exp-back','',{kind:'ghost'})}</div>
       <div class="scroll exp-table"><table><thead><tr><th>候选 ID</th><th>筛选排名</th><th>相对活性（%）</th><th>状态</th></tr></thead>
       <tbody>${p.ids.map((id,i)=>`<tr><td>${h(id)}</td><td>${p.ranks[i]}</td><td><input aria-label="${h(id)} 相对活性" type="number" min="0" step="any" name="activity" value="${h(p.values[i])}" placeholder="待录入"></td><td data-result></td></tr>`).join('')}</tbody>
@@ -82,8 +82,7 @@ const Experiments=(()=>{
   function panel(){
     const s=Demo.read(selected),n=s.rounds.reduce((a,r)=>a+r.ids.length,0),left=(s.pending?Demo.rank(s).length:(suggestions=recommendations(s),rankedCount))-n;
     clearTimeout(timer);
-    return hero('实验与主动学习',tag(left?'第 '+(s.rounds.length+1)+' 轮':'实验完成'),
-      '根据筛选排名选择实验蛋白。提交本轮结果后，系统将模拟更新剩余候选的推荐顺序。')
+    return hero('实验与主动学习',tag(left?'第 '+(s.rounds.length+1)+' 轮':'实验完成'))
       +section('',metric([['可评分候选',left+n],['已完成实验',n],['本轮待反馈',s.pending?.ids.length||0],['剩余可选',left-(s.pending?.ids.length||0)]]),'exp-metrics')
       +(s.pending?feedback(s):selection(s))+historyPanel(s);
   }
@@ -131,8 +130,8 @@ const Experiments=(()=>{
       delete s.pending;reset();redraw(s);
       note('已更新推荐顺序，本轮已测蛋白已从下一批候选中移除。');return;
     }
-    const stages=['正在核对候选与实验结果','正在整合历轮实验反馈','正在模拟更新模型','正在重新排列未测候选'];
-    el('learning').innerHTML=progressBar(stages[Math.floor(elapsed/1.25)],Math.floor(elapsed*20),100,'演示模式 · 不执行真实训练',true);
+    const stages=['正在核对候选与实验结果','正在整合历轮实验反馈','正在更新推荐权重','正在重新排列未测候选'];
+    el('learning').innerHTML=progressBar(stages[Math.floor(elapsed/1.25)],Math.floor(elapsed*20),100,'',true);
     timer=setTimeout(animate,180);
   }
   function bind(){
