@@ -27,7 +27,7 @@ const Demo = (() => {
   async function load(k){
     await PaperLibrary.ready;
     if(!Object.hasOwn(cases,k))throw Error('无效的数据集。');
-    if(!inflight.has(k))inflight.set(k,Promise.all([...['task.json?v=8','ranking.json','candidates.fasta','related.json?v=8'].map(n=>asset(k+'/'+n)),reportLogo])
+    if(!inflight.has(k))inflight.set(k,Promise.all([...['task.json?v=9','ranking.json','candidates.fasta','related.json?v=9'].map(n=>asset(k+'/'+n)),reportLogo])
       .then(([task,ranked,fasta,related,logo])=>{
         const data={logo,related:JSON.parse(related),...JSON.parse(task),...JSON.parse(ranked),fasta,input:parseFasta(fasta)};
         if(data.rows.length+data.failed.length!==data.input.length)throw Error('候选与归档排名数量不一致。');

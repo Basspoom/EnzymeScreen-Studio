@@ -22,7 +22,7 @@ const shapes={
 };
 
 // Public PDFs use the published editions credited in demo/articles/README.md.
-// Other documents stay in this browser. Never send a selected file to the server.
+// Only catalogued public URLs may use a remote reader. Uploads stay in this browser.
 const PaperLibrary=(()=>{
   const links=new Map();
   const db=new Promise((resolve,reject)=>{
@@ -45,6 +45,29 @@ const PaperLibrary=(()=>{
     const asset=url||(!p.localOnly&&!p.unverified&&onlineSource(p));
     return asset?{asset,local_url:url,reading:{status:'read'}}:{};
   }
+  const readable=p=>!!(p&&(source(p).local_url||(!p.localOnly&&!p.unverified&&p.reader&&p.pdfUrl?.startsWith('https://'))));
+  const directFiles=new Map();
+  async function pdfBytes(p){
+    const res=await fetch(p.local_url||p.pdfUrl,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)});
+    if(!res.ok)throw Error('无法获取 '+p.title);
+    const bytes=new Uint8Array(await res.arrayBuffer());
+    if(new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-'||await hash(bytes)!==p.pdf)throw Error('PDF 校验失败 · '+p.title);
+    return bytes;
+  }
+  async function forReader(p){
+    const paper={...p,...source(p)};
+    if(!paper.local_url&&p.reader==='direct'&&readable(p)){
+      if(!directFiles.has(p.pdf)){
+        note('正在加载 PDF…',false,true);
+        try{
+          const bytes=await pdfBytes(p);
+          directFiles.set(p.pdf,URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})));
+        }catch{return paper;}
+      }
+      paper.local_url=directFiles.get(p.pdf);
+    }
+    return paper;
+  }
   function toolbar(){
     return `<div class="paper-import"><button class="ghost" data-action="paper-add">${Studio.icon('Plus',16)} 补充文献</button>
       ${run.collection?.phase==='ready'?btn('下载所选文献包','paper-export','',{kind:'ghost',disabled:!checkedPapers().size}):''}
@@ -58,13 +81,14 @@ const PaperLibrary=(()=>{
     for(const p of items){
       const url=onlineSource(p),entry=[p.authors,p.journal,p.year,p.doi].filter(Boolean).join(' · ');
       let link='';
-      if(p.local_url){
-        const file=p.id+'.pdf',res=await fetch(p.local_url);
-        if(!res.ok)throw Error('无法获取 '+p.title);
-        const bytes=new Uint8Array(await res.arrayBuffer());
-        if(new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-'||await hash(bytes)!==p.pdf)throw Error('PDF 校验失败 · '+p.title);
-        zip.file(file,bytes);count++;link=`<a href="${h(file)}">PDF</a> `;
+      if(p.local_url||p.reader==='direct'){
+        const file=p.id+'.pdf';
+        const bytes=p.local_url?await pdfBytes(p):await pdfBytes(p).catch(()=>null);
+        if(bytes){
+          zip.file(file,bytes);count++;link=`<a href="${h(file)}">PDF</a> `;
+        }
       }
+      if(!link&&p.pdfUrl&&p.pdfUrl!==url)link=external('原始 PDF',p.pdfUrl)+' · ';
       const record=p.url&&p.url!==url?' · '+external('原始题录',p.url):'';
       const license=p.ccBy?' · '+external('CC BY '+p.ccBy,'https://creativecommons.org/licenses/by/'+p.ccBy+'/'):'';
       list.push(`<li><b>${h(p.title)}</b><br>${h(entry)}<br>${link}${url?external(p.full||p.pdfUrl?'在线原文':'查阅来源',url):''}${record}${license}</li>`);
@@ -145,7 +169,7 @@ const PaperLibrary=(()=>{
   async function index(){
     if(!indexPromise)indexPromise=Promise.all(Object.keys(Demo.cases).map(async k=>{
       const get=async file=>{
-        const response=await fetch('demo/'+k+'/'+file+'.json?v=8');
+        const response=await fetch('demo/'+k+'/'+file+'.json?v=9');
         if(!response.ok)throw Error('文献索引暂不可用。');
         return response.json();
       };
@@ -170,12 +194,12 @@ const PaperLibrary=(()=>{
         matches=[{id:'extra-'+(await hash(new TextEncoder().encode(needle))).slice(0,20),title:q,doi:doi?q:'',unverified:true}];
       }
       out.innerHTML=matches.slice(0,12).map((p,i)=>{
-        const existing=paperCatalog().find(t=>t.id===p.id),available=existing?.local_url||source(p).local_url;
+        const existing=paperCatalog().find(t=>t.id===p.id),available=readable(existing||p);
         const link=onlineSource(p)||'https://pubmed.ncbi.nlm.nih.gov/?term='+encodeURIComponent(q);
         return `<article class="subbox stack"><strong>${h(p.title)}</strong>
           <small>${p.unverified?'未收录 · 题录待核对':h([p.journal,p.year,p.doi].filter(Boolean).join(' · '))}</small>
           <div class="row between">${external(p.full||p.pdfUrl?'在线原文':p.doi||p.url?'查阅来源':'在 PubMed 检索',link)}
-          ${btn(available?existing?.local_url?'阅读全文':'获取全文':existing?'查看题录':'加入题录','paper-include',i,{kind:'ghost'})}</div></article>`;
+          ${btn(available?existing?'阅读 PDF':'加入并阅读':existing?'查看题录':'加入题录','paper-include',i,{kind:'ghost'})}</div></article>`;
       }).join('');
     }catch(error){out.textContent=error.message;}
   }
@@ -193,9 +217,9 @@ const PaperLibrary=(()=>{
     el('paperAdd').close();el('supplementMatches').replaceChildren();
     render();
     const row=paperById(p.id);
-    if(row?.local_url)openPaperFile(row);
+    if(readable(row))return openPaperFile(row);
     else el('choose-'+p.id)?.closest('.lit-card')?.scrollIntoView({block:'center'});
-    return row?.local_url?'全文已就绪。':'已定位到文献题录。';
+    return '已定位到文献题录。';
   }
   const actions={
     'paper-add'(){el('findPaper').reset();el('supplementMatches').replaceChildren();el('paperAdd').showModal();},
@@ -205,7 +229,7 @@ const PaperLibrary=(()=>{
     'paper-export':downloadSelection,
     'paper-include'(id){return includePaper(matches[id]);}
   };
-  return {source,ready,toolbar,forget,actions,find};
+  return {source,readable,forReader,ready,toolbar,forget,actions,find};
 })();
 
 const Studio=(()=>{

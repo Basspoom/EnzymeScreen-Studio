@@ -870,10 +870,10 @@ function evidencePanel() {
   const searchCaption=search.complete?`已发现 ${search.found} 篇 · 推荐 ${search.selected} 篇`:
     `${phase==='stopped'?'已停止':phase==='error'?'已中断':phase==='selection'?'正在核实文献与适用性':'等待任务确认'} · 已发现 ${search.found} 篇`;
   const reviewed=selectedPapers.filter(available);
-  const pdfCount=reviewed.filter(p=>p.local_url).length;
-  const webCount=reviewed.filter(p=>!p.local_url&&(p.full||p.pdfUrl)).length;
+  const pdfCount=reviewed.filter(PaperLibrary.readable).length;
+  const webCount=reviewed.filter(p=>!PaperLibrary.readable(p)&&(p.full||p.pdfUrl)).length;
   const downloadCaption=choosing?'勾选后获取':phase==='ready'?[
-    pdfCount&&`站内 PDF ${pdfCount} 篇`,webCount&&`在线原文 ${webCount} 篇`,
+    pdfCount&&`页内 PDF ${pdfCount} 篇`,webCount&&`在线原文 ${webCount} 篇`,
     reviewed.length>pdfCount+webCount&&`出版页 ${reviewed.length-pdfCount-webCount} 篇`
   ].filter(Boolean).join(' · ')||'暂无文献':
     phase==='reading'||phase==='publish'?'正在核对原文与证据':phase==='download'?`已处理 ${download.processed} 篇`:'等待选择文献';
@@ -886,11 +886,11 @@ function evidencePanel() {
       p.url&&p.full&&p.url!==p.full?external('机构题录',p.url):'';
     const summary=p.research_summary||p.reading?.notes||p.abstract||p.evidence||'';
     const pending=p.provisional||phase==='download'&&p.download_selected&&!available(p)&&!p.download_status;
-    const inline=PaperLibrary.source(p).local_url;
+    const inline=PaperLibrary.readable(p);
     const online=p.full||p.pdfUrl;
     const status=p.provisional?'筛选中':pending?'正在获取':available(p)?'已整理':choosing?'待选择':phase==='selection'?'已检索':p.unverified?'待核对':'';
     const evidence=claims().filter(e=>e.paper_id===p.id);
-    const access=inline?btn('阅读全文','read-pdf',p.id,{kind:'ghost'}):
+    const access=inline?btn('阅读 PDF','read-pdf',p.id,{kind:'ghost'}):
       onlineSource(p)?external(online?'在线阅读':'前往出版页',onlineSource(p)):'';
     const picked=choosing?chosen.has(p.id):phase==='selection'?p.recommended:phase==='ready'?chosen.has(p.id):p.download_selected;
     const eligible=!locked&&review&&(choosing||available(p));
@@ -940,14 +940,21 @@ function layoutPaperDock() {
 function showInlinePaper(p,location={}) {
   paperActive=p; paperPane='reader';
   let frame=paperFrames.get(p.id);
+  const viewerUrl=paperViewerUrl(p,location);
   if(!frame) {
-    frame=document.createElement('iframe');frame.title=p.title;frame.src=paperViewerUrl(p,location);
+    frame=document.createElement('iframe');frame.title=p.title;frame.referrerPolicy='no-referrer';frame.src=viewerUrl;
     el('paperFrames').append(frame);paperFrames.set(p.id,frame);
-  } else if(location.page||location.anchor) frame.src=paperViewerUrl(p,location);
+  } else if(frame.src!==viewerUrl)frame.src=viewerUrl;
   for(const [id,f] of paperFrames)f.hidden=id!==p.id;
-  el('paperTitle').textContent=p.title;el('paperExternal').href=paperViewerUrl(p,location);
-  el('paperSave').href=paperUrl(p);
-  el('paperSave').download=(p.doi||p.pmid||p.id).replace(/[^a-z0-9.-]/ig,'_')+'.pdf';
+  el('paperTitle').textContent=p.title;
+  el('paperExternal').hidden=!p.local_url;
+  el('paperExternal').href=viewerUrl;
+  el('paperReload').hidden=!!p.local_url;
+  const save=el('paperSave');
+  save.textContent=p.local_url?'下载 PDF':'原始 PDF';
+  save.href=p.local_url||p.pdfUrl;
+  if(p.local_url)save.download=(p.doi||p.pmid||p.id).replace(/[^a-z0-9.-]/ig,'_')+'.pdf';
+  else save.removeAttribute('download');
   render();
   el('paperSlot')?.scrollIntoView({block:'nearest'});
 }
@@ -961,6 +968,7 @@ function paperUrl(p,location={}) {
   return url.split('#')[0]+(location.page?`#page=${encodeURIComponent(location.page)}`:`#${encodeURIComponent(location.anchor)}`);
 }
 function paperViewerUrl(p,locator={}) {
+  if(!p.local_url&&PaperLibrary.readable(p))return 'https://docs.google.com/viewer?embedded=true&url='+encodeURIComponent(p.pdfUrl);
   const source=new URL(paperUrl(p,locator),document.baseURI);
   if(source.protocol!=='blob:'&&!source.pathname.toLowerCase().endsWith('.pdf'))return source.href;
   const page=source.hash;source.hash='';
@@ -969,21 +977,21 @@ function paperViewerUrl(p,locator={}) {
   viewer.hash=(page?page+'&':'')+'pagemode=none';
   return viewer.href;
 }
-function openPaperFile(p, location={}) {
+async function openPaperFile(p, location={}) {
   if (!p) throw new Error('未找到登记的论文');
-  p={...p,...PaperLibrary.source(p)};
-  if(!p.local_url){
+  p=await PaperLibrary.forReader(p);
+  if(!PaperLibrary.readable(p)){
     const url=paperUrl(p,location);
     if(!/^https:\/\//.test(url))throw Error('未找到文献来源。');
     window.open(url,'_blank','noopener,noreferrer');return;
   }
   if(current==='2A') {showInlinePaper(p,location);return;}
   const url=paperViewerUrl(p,location);
-  el('readerTitle').textContent=p.title;
+  el('readerTitle').textContent=(!p.local_url&&location.page?'第 '+location.page+' 页 · ':'')+p.title;
   el('readerText').hidden=true;
   el('pdf').hidden=false;
   el('pdfLink').hidden=false;
-  el('pdfLink').href=url;
+  el('pdfLink').href=p.local_url?url:paperUrl(p,location);
   el('pdf').src=url;
   if (!el('viewer').open) {
     if(matchMedia('(max-width: 720px)').matches) el('viewer').showModal();
@@ -1319,7 +1327,7 @@ function evidenceCell(ids) {
     const p=evidencePaper(e.paper_id), page=e.locator?.page;
     const citation=[p?.journal||p?.doi||p?.title||e.paper_id,p?.year].filter(Boolean).join(' · ');
     const label=citation+(page?' · 第 '+page+' 页':'');
-    const link=p?.local_url?btn(label,'locate-evidence',id,{kind:'link-like'}):
+    const link=PaperLibrary.readable(p)?btn(label,'locate-evidence',id,{kind:'link-like'}):
       p?external(label,paperUrl(p,e.locator)):h(label);
     return `<div class="rule-source"><span>${h(e.claim)}</span><small>${link}</small></div>`;
   }).join('');
@@ -1547,7 +1555,7 @@ function reportPanel() {
         ${metric([['已获排名',total],['入选文献',papers().length],['核心规则',run.rules.length],['底层细则',run.rules.flatMap(g=>g.checks||[]).length]])}
         <nav class="report-sections"><a href="#reportReference">参考酶与反应</a><a href="#reportLiterature">文献与规则</a><a href="#reportScores">筛选结果</a></nav>`)}
       <section class="box" id="reportReference"><h3>参考酶与反应</h3>${kv([...(t.reference_set?.branches?.length?[['参考范围',t.reference_set.ids.join('、')],['机制分支',t.reference_set.branches.map(b=>b.name+' · '+b.representative).join('；')]]:[]),['UniProt',t.reference.accession],['来源物种',[t.brief?.species_zh,t.reference.organism].filter(Boolean).join(' · ')],['功能',t.brief?.function_zh],['目标反应',t.equation],['结构模型',labels.backend[run.prediction?.backend]]])}</section>
-      <section class="box" id="reportLiterature"><h3>入选文献与机制规则</h3><ol class="report-paper-list">${papers().map(p=>`<li><strong>${h(p.title)}</strong><small>${h([p.journal,p.year].filter(Boolean).join(' · '))} ${p.local_url?btn('阅读全文','read-pdf',p.id,{kind:'link-like'}):external(p.full||p.pdfUrl?'在线原文':'出版页',onlineSource(p))}</small><p>${h(p.reason)}</p></li>`).join('')}</ol>
+      <section class="box" id="reportLiterature"><h3>入选文献与机制规则</h3><ol class="report-paper-list">${papers().map(p=>`<li><strong>${h(p.title)}</strong><small>${h([p.journal,p.year].filter(Boolean).join(' · '))} ${PaperLibrary.readable(p)?btn('阅读 PDF','read-pdf',p.id,{kind:'link-like'}):external(p.full||p.pdfUrl?'在线原文':'出版页',onlineSource(p))}</small><p>${h(p.reason)}</p></li>`).join('')}</ol>
         <div class="report-rule-list">${run.rules.map(g=>`<article><strong>${h(g.title)}</strong><small>${list(g.checks).length} 条细则</small><p>${h(g.explanation)}</p></article>`).join('')}</div></section>
       <section class="box" id="reportScores"><h3>筛选结果分布</h3>${histogramView(results||{})}<div class="actions">${btn('查看完整排名','step','4')}${run.report?`<a class="button ghost" target="_blank" rel="noopener" href="${file(run.report)}">打开独立报告</a>`:''}</div></section>
       ${section('审核记录',kv([['任务确认',stamp(run.task_ok?.at)],['文献确认',stamp(run.papers_ok?.at)],['规则确认',stamp(run.rules_ok?.at)]]))}
@@ -1964,6 +1972,7 @@ const actions={
   'compound-close'(){el('chemicalPreview').close();},
   'paper-pane'(pane){paperPane=pane;render();},
   'paper-full'(){paperFull=!paperFull;layoutPaperDock();el('paperDock').querySelector('button')?.focus();},
+  'paper-reload'(){const frame=paperFrames.get(paperActive.id);frame.src=frame.src;},
   'paper-close'(){paperActive=null;paperFull=false;render();},
   'rank-mode'(mode){rankMode=mode;render();},
   'rank-clear'(){rankSelection.clear();render();},
@@ -2049,7 +2058,7 @@ const actions={
     captureReview(true);reviewDraft.data.claims.splice(Number(id),1);render();
   },
   async 'remove-paper'(id) { run=await rpc('remove_paper',{paper_id:id});render(); },
-  'read-pdf'(id) { openPaperFile(paperById(id)); },
+  'read-pdf'(id) { return openPaperFile(paperById(id)); },
   'read-text'(id) { return openReading(id); },
   'reader-page'(id) { return openReading(reader.paper.id,Number(id)); },
   'reader-claim'(id) {

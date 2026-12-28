@@ -12,16 +12,24 @@ const cases = {NIT:[133,133,8,10,70], AmDH:[73,73,10,12,61], GH1:[102,102,5,9,50
     const errors=[];
     p.on('pageerror',e=>errors.push(e.message));
     p.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url());});
-    const click=(action,id)=>p.locator(`[data-action="${action}"]${id?'[data-id="'+id+'"]':''}`).first().click();
+    const click=async(action,id)=>{
+      await p.waitForFunction(()=>!busy);
+      await p.locator(`[data-action="${action}"]${id?'[data-id="'+id+'"]':''}`).first().click();
+    };
     const picks='input[name=experimentPick]';
     const checkCopy=async()=>{
       assert.doesNotMatch(await p.title()+await p.locator('body').innerText(),/0\.2\.1|演示|快速查看|拖动旋转/);
       assert.equal(await p.locator('.shortcut,.spin,.scene-hint,[data-action=skin]').count(),0);
     };
-    const checkWidth=async()=>{
-      for(const width of [320,390,768,1024,1440,1920,2560,1440]){
+    const checkWidth=async(wide=false)=>{
+      for(const width of [320,390,768,1024,1440,1920,2560,...(wide?[3840]:[]),1440]){
         await p.setViewportSize({width,height:920});
         assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow at '+width);
+        assert(await p.evaluate(()=>{
+          const left=sel=>document.querySelector(sel).getBoundingClientRect().left;
+          const edge=left('.brand');
+          return edge<=22 && Math.abs(edge-left(document.documentElement.classList.contains('creating')?'.workspace':'.rail'))<1;
+        }),'misaligned navigation at '+width);
       }
     };
     await p.goto(base+'?ui=classic');
@@ -96,6 +104,7 @@ const cases = {NIT:[133,133,8,10,70], AmDH:[73,73,10,12,61], GH1:[102,102,5,9,50
       assert(await p.locator('.rail-signature').isVisible());
       assert(await p.locator('.studio-signature').isHidden());
       if(key==='NIT'){
+        await p.waitForFunction(()=>!busy);
         await p.locator('#exportForm button[type=submit]').click();
         await p.waitForSelector('.export-receipt a[download]');
         assert(await p.evaluate(async()=>{
@@ -154,10 +163,15 @@ const cases = {NIT:[133,133,8,10,70], AmDH:[73,73,10,12,61], GH1:[102,102,5,9,50
       if(key!=='GH1')await click('step','2A');
       await p.waitForSelector('.lit-card');
       assert.equal(await p.locator('.lit-card').count(),{NIT:14,AmDH:14,GH1:9,IRED:8}[key]);
-      assert.equal(await p.locator('.paper-links [data-action=read-pdf]').count(),{NIT:2,AmDH:6,GH1:2,IRED:4}[key]);
+      assert.equal(await p.locator('.paper-links [data-action=read-pdf]').count(),{NIT:6,AmDH:10,GH1:4,IRED:7}[key]);
       assert.equal(await p.locator('.lit-card:not(:has(.paper-links :is(a,button)))').count(),0);
+      assert.equal(await p.locator('.lit-card:has(.paper-choice:checked) .paper-links [data-action=read-pdf]').count(),
+        {NIT:6,AmDH:8,GH1:4,IRED:4}[key]);
       assert.doesNotMatch(await p.locator('body').innerText(),/打开本机|导入本机/);
       if(key==='NIT'){
+        await checkWidth(true);
+        const preview=await p.evaluate(()=>paperViewerUrl(paperById('NIT_P1')));
+        assert.equal(new URL(preview).searchParams.get('url'),require('./demo/NIT/task.json').papers[0].pdfUrl);
         const [download]=await Promise.all([p.waitForEvent('download'),click('paper-export')]);
         const bytes=require('node:fs').readFileSync(await download.path());
         const pack=await require('./vendor/jszip.min.js').loadAsync(bytes);
