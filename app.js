@@ -937,14 +937,22 @@ function layoutPaperDock() {
   const rect=slot.getBoundingClientRect();
   Object.assign(dock.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});
 }
+function loadPaperFrame(frame,url){
+  frame.src=url;
+  if(!url.startsWith('https://docs.google.com/viewer?'))return;
+  // A 204 response can leave a newly opened preview on its initial blank document.
+  setTimeout(()=>{
+    if(frame.src===url&&frame.getClientRects().length&&frame.contentDocument?.URL==='about:blank')frame.src=url;
+  },8000);
+}
 function showInlinePaper(p,location={}) {
   paperActive=p; paperPane='reader';
   let frame=paperFrames.get(p.id);
   const viewerUrl=paperViewerUrl(p,location);
   if(!frame) {
-    frame=document.createElement('iframe');frame.title=p.title;frame.referrerPolicy='no-referrer';frame.src=viewerUrl;
+    frame=document.createElement('iframe');frame.title=p.title;frame.referrerPolicy='no-referrer';loadPaperFrame(frame,viewerUrl);
     el('paperFrames').append(frame);paperFrames.set(p.id,frame);
-  } else if(frame.src!==viewerUrl)frame.src=viewerUrl;
+  } else if(frame.src!==viewerUrl)loadPaperFrame(frame,viewerUrl);
   for(const [id,f] of paperFrames)f.hidden=id!==p.id;
   el('paperTitle').textContent=p.title;
   el('paperExternal').hidden=!p.local_url;
@@ -992,7 +1000,7 @@ async function openPaperFile(p, location={}) {
   el('pdf').hidden=false;
   el('pdfLink').hidden=false;
   el('pdfLink').href=p.local_url?url:paperUrl(p,location);
-  el('pdf').src=url;
+  loadPaperFrame(el('pdf'),url);
   if (!el('viewer').open) {
     if(matchMedia('(max-width: 720px)').matches) el('viewer').showModal();
     else el('viewer').show();
